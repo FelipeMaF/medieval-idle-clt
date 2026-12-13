@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
+import { RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
-  staminaInfo, trainRows, dungeonsFor, dungeonsView, craftVerb, farmView, questGo, BAG_CAPACITY, BASIC_WEAPON, bagCount, craftRows, gearStatText, gearView, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
+  inputLabel, activityQuests, staminaInfo, trainRows, dungeonsFor, dungeonsView, craftVerb, farmView, questGo, BAG_CAPACITY, BASIC_WEAPON, bagCount, craftRows, gearStatText, gearView, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
 } from '../view.ts';
 import { client } from '../client.ts';
 import { MOBILE } from '../disguise.ts';
-import { VillageScene, type HeroTool } from './Scene.tsx';
+import { GameScene, type SceneProps } from './Scene.tsx';
 
 /** Modo jogo: painéis, ícones e cor. Lê o mesmo estado do modo docs. */
 export function ArtSkin(p: SkinProps) {
@@ -69,7 +69,7 @@ export function ArtSkin(p: SkinProps) {
 
         <main className="art-main">
           {p.prefs.villageScene
-            ? <div className="stage"><VillageScene tool={heroTool(p)} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
+            ? <div className="stage"><GameScene {...sceneFor(p)} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
             : null}
           <ActivityBar {...p} />
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
@@ -98,13 +98,45 @@ export function ArtSkin(p: SkinProps) {
   );
 }
 
-function heroTool(p: SkinProps): HeroTool {
-  const a = p.snap.state.activity;
-  const bySkill = { mineracao: 'pickaxe', corte: 'axe', pesca: 'rod', agricultura: 'hoe' } as const;
-  if (!a) return p.page.name === 'habilidades' ? bySkill[p.page.skill] : 'sword';
-  if (a.kind === 'gather') return bySkill[a.actionId.split('_')[0] as GatherSkillId] ?? 'sword';
-  return a.kind === 'hunt' ? 'sword' : null;
+type SceneChoice = Omit<SceneProps, 'working'>;
+const GATHER_SCENE: Record<GatherSkillId, SceneChoice> = {
+  mineracao: { scene: 'mina', tool: 'pickaxe', anim: 'swing' },
+  corte: { scene: 'bosque', tool: 'axe', anim: 'swing' },
+  pesca: { scene: 'lago', tool: 'rod', anim: 'hold' },
+  agricultura: { scene: 'plantacao', tool: 'hoe', anim: 'swing' },
+};
+const CRAFT_SCENE: Record<CraftSkillId, SceneChoice> = {
+  serraria: { scene: 'serraria', tool: 'saw', anim: 'saw' },
+  forja: { scene: 'forja', tool: 'hammer', anim: 'swing' },
+  culinaria: { scene: 'cozinha', tool: 'spoon', anim: 'stir' },
+  alquimia: { scene: 'alquimia', tool: 'spoon', anim: 'stir' },
+};
+const PERICIA_SCENE: Record<PericiaId, SceneChoice> = {
+  arrombar: { scene: 'p-porta', tool: null, anim: 'shove' },
+  cadeados: { scene: 'p-cadeado', tool: 'pick', anim: 'pick' },
+  nadar: { scene: 'p-rio', tool: null, anim: 'push' },
+  linguas: { scene: 'p-placa', tool: null, anim: 'hold' },
+  malabarismo: { scene: 'p-trave', tool: null, anim: 'hold' },
+  sobrevivencia: { scene: 'p-acampamento', tool: null, anim: 'hold' },
+};
+
+/** Cena do topo: a da atividade em curso; parado, a da tela aberta. */
+function sceneFor(p: SkinProps): SceneChoice {
+  const { state } = p.snap;
+  const a = state.activity;
+  if (a?.kind === 'gather') return GATHER_SCENE[a.actionId.split('_')[0] as GatherSkillId] ?? VILA;
+  if (a?.kind === 'craft') return CRAFT_SCENE[RECIPE_BY_ID[a.recipeId]?.skill as CraftSkillId] ?? VILA;
+  if (a?.kind === 'hunt') return { scene: 'cacada', tool: 'sword', anim: 'swing', tier: ZONE_BY_ID[a.zoneId]?.tier ?? 1 };
+  if (a?.kind === 'train') return PERICIA_SCENE[TRAIN_BY_ID[a.actionId]?.skill as PericiaId] ?? VILA;
+  const pg = p.page;
+  if (pg.name === 'habilidades') return GATHER_SCENE[pg.skill];
+  if (pg.name === 'producao') return CRAFT_SCENE[pg.skill];
+  if (pg.name === 'cacada') return { scene: 'cacada', tool: 'sword', anim: 'swing', tier: 1 };
+  if (pg.name === 'pericias') return PERICIA_SCENE[pg.skill];
+  if (pg.name === 'fazenda') return { scene: 'fazenda', tool: null, anim: 'hold', hens: state.farm?.galinheiro?.animals ?? 0 };
+  return VILA;
 }
+const VILA: SceneChoice = { scene: 'vila', tool: 'sword', anim: 'swing' };
 
 function SideItem(props: { active: boolean; onClick: () => void; icon: string; label: string; level?: number; badge?: number }) {
   return (
@@ -130,6 +162,7 @@ function ActivityBar(p: SkinProps) {
     return <div className={`art-activity idle ${stop ? 'stopped' : ''}`}>{msg}</div>;
   }
   const hp = hpInfo(p.snap.state);
+  const quests = activityQuests(p.snap.state);
   return (
     <div className="art-activity">
       <span className="ico">{SKILLS[act.skill].icon}</span>
@@ -140,6 +173,18 @@ function ActivityBar(p: SkinProps) {
       </div>
       <span className="muted">{secs(act.durationMs)}</span>
       <button className="art-btn ghost" onClick={() => p.dispatch({ type: 'stop' })}>Parar</button>
+      {quests.length > 0 && (
+        <div className="art-act-quests">
+          {quests.map((r) => (
+            <button key={r.q.id} className={`art-act-quest ${r.done ? 'done' : ''}`} onClick={() => p.setPage({ name: 'missoes' })} title="Abrir Missões">
+              <span className="tag">{r.main ? '📜 Principal' : '📅 Diária'}</span>
+              <span className="qname">{r.main ? `${r.q.title}: ${goalText(r.q.goal)}` : r.q.title}</span>
+              <div className="bar"><div className="fill quest" style={{ width: pct(Math.min(1, r.progress / r.target)) }} /></div>
+              <span className="qnum">{r.done ? 'Pronta! Resgatar' : `${num(Math.min(r.progress, r.target))}/${num(r.target)}`}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -175,7 +220,10 @@ function Tabs({ tabs }: { tabs: Record<string, React.ReactNode> }) {
 
 function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
   const { state } = p.snap;
-  const rows = gatherRows(state, p.skill);
+  const allRows = gatherRows(state, p.skill);
+  const [showLocked, setShowLocked] = useState(false);
+  const { rows: listed, hidden } = collapseLocked(allRows, (r) => r.locked, (r) => r.def.levelReq, showLocked);
+  const rows = allRows;
   const lvl = skillInfo(state, p.skill).level;
   const speed = Math.round((1 - gatherDurationMs(rows[0].def, skillLevel(state, p.skill)) / rows[0].def.baseMs) * 100);
   return (
@@ -206,7 +254,7 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
       </SkillHeader>
 
       <section className="art-list">
-        {rows.map((r) => (
+        {listed.map((r) => (
           <div key={r.def.id} className={`art-row ${r.locked ? 'locked' : ''} ${r.active ? 'active' : ''}`}>
             <div className="art-row-main">
               <div className="art-row-name">{r.def.name} <span className="tier">T{r.def.tier}</span></div>
@@ -224,6 +272,7 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
                   : <button className="art-btn" onClick={() => p.dispatch({ type: 'gather', actionId: r.def.id })}>Iniciar</button>}
           </div>
         ))}
+        <ShowLocked hidden={hidden} show={showLocked} toggle={() => setShowLocked((v) => !v)} noun="opções bloqueadas" />
       </section>
     </>
   );
@@ -287,7 +336,7 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
                 </div>
                 <div className="art-row-meta">
                   {Object.entries(r.def.inputs).map(([id, q]) => (
-                    <span key={id} className={(state.inventory[id] ?? 0) < q ? 'warn-text' : ''}>{q}× {ITEMS[id].name} ({num(state.inventory[id] ?? 0)})</span>
+                    (() => { const l = inputLabel(state, id); return <span key={id} className={l.have < q ? 'warn-text' : ''} title={l.many ? `Qualquer um serve: ${l.hint}` : undefined}>{q}× {l.name} ({num(l.have)})</span>; })()
                   ))}
                 </div>
               </div>
@@ -353,7 +402,9 @@ function Consumables(p: SkinProps) {
 
 function HuntPage(p: SkinProps & { spec: SpecId }) {
   const { state } = p.snap;
-  const rows = huntRows(state, p.spec);
+  const [showLocked, setShowLocked] = useState(false);
+  const lvlNow = skillLevel(state, p.spec);
+  const { rows, hidden } = collapseLocked(huntRows(state, p.spec), (r) => r.def.recommendedLevel > lvlNow, (r) => r.def.recommendedLevel, showLocked);
   return (
     <>
       <div className="art-cards">
@@ -373,7 +424,7 @@ function HuntPage(p: SkinProps & { spec: SpecId }) {
       <SkillHeader state={state} id={p.spec}>
         <Tabs tabs={{
           Equipamento: <p>Arma: <b>{BASIC_WEAPON[p.spec]}</b> (básica). A XP de cada abate vai para a especialização da arma usada.</p>,
-          Bônus: <p>Acima do nível recomendado da zona, cada nível deixa o abate 1% mais rápido (até 50%). Abaixo, fica 4% mais lento por nível.</p>,
+          Bônus: <p>Acima do nível recomendado da zona, cada nível deixa o abate 1% mais rápido (até 50%) e tira 20% do dano: com 5 níveis acima, o monstro não tira mais HP. Abaixo, o abate fica 4% mais lento por nível.</p>,
           Atributos: <p>Nível {skillInfo(state, p.spec).level}. XP total: {num(state.xp[p.spec])}. Vida máxima: {num(hpInfo(state).max)} (sobe com a maior especialização).</p>,
         }} />
       </SkillHeader>
@@ -396,6 +447,7 @@ function HuntPage(p: SkinProps & { spec: SpecId }) {
               : <button className="art-btn" onClick={() => p.dispatch({ type: 'hunt', zoneId: r.def.id, spec: p.spec })}>Caçar</button>}
           </div>
         ))}
+        <ShowLocked hidden={hidden} show={showLocked} toggle={() => setShowLocked((v) => !v)} noun="zonas acima do seu nível" />
       </section>
     </>
   );
@@ -748,7 +800,8 @@ function DungeonsPage(p: SkinProps) {
 function PericiasPage(p: SkinProps & { skill: PericiaId }) {
   const { state } = p.snap;
   const st = staminaInfo(state);
-  const rows = trainRows(state, p.skill);
+  const [showLocked, setShowLocked] = useState(false);
+  const { rows, hidden } = collapseLocked(trainRows(state, p.skill), (r) => r.locked, (r) => r.def.levelReq, showLocked);
   const uses = dungeonsFor(p.skill);
   return (
     <>
@@ -789,6 +842,7 @@ function PericiasPage(p: SkinProps & { skill: PericiaId }) {
               : <button className="art-btn" disabled={!r.enough} onClick={() => p.dispatch({ type: 'train', actionId: r.def.id })}>{r.enough ? 'Treinar' : 'Sem Stamina'}</button>}
           </div>
         ))}
+        <ShowLocked hidden={hidden} show={showLocked} toggle={() => setShowLocked((v) => !v)} noun="treinos bloqueados" />
       </section>
     </>
   );
@@ -833,4 +887,16 @@ function Coin() {
       <path d="M8 5.2v5.6M6.4 6.6h3.2" stroke="#8d8d99" strokeWidth="1.1" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** Mostra o que já está liberado e o próximo passo; o resto fica atrás de um botão. */
+function collapseLocked<T>(all: T[], locked: (r: T) => boolean, level: (r: T) => number, show: boolean) {
+  const next = Math.min(...all.filter(locked).map(level));
+  const rows = show ? all : all.filter((r) => !locked(r) || level(r) === next);
+  return { rows, hidden: all.length - rows.length };
+}
+
+function ShowLocked({ hidden, show, toggle, noun }: { hidden: number; show: boolean; toggle: () => void; noun: string }) {
+  if (!hidden && !show) return null;
+  return <button className="art-btn ghost" onClick={toggle}>{show ? 'Esconder as bloqueadas' : `Mostrar mais ${hidden} ${noun}`}</button>;
 }

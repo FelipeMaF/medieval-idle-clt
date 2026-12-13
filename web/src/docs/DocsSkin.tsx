@@ -4,7 +4,7 @@ import type { SkinProps } from '../App.tsx';
 import type { Page } from '../disguise.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
-  BAG_CAPACITY, bagCount, craftRows, gearStatText, gearView, staminaInfo, trainRows, dungeonsFor, dungeonsView, farmView, questGo, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
+  BAG_CAPACITY, bagCount, craftRows, gearStatText, gearView, staminaInfo, trainRows, dungeonsFor, dungeonsView, farmView, questGo, marketView, questsView, rewardText, inputLabel, activityQuests, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
 } from '../view.ts';
 
 /**
@@ -98,7 +98,8 @@ function JobStatus(p: SkinProps) {
       <b>Status do job:</b>{' '}
       {act
         ? <>{act.full ? <>suspenso (limite de dependências atingido)</> : <>em execução <code>{act.docsLabel}</code> · {pct(act.fraction)} · ciclo {secs(act.durationMs)}</>}
-          {' '}<a href="#" onClick={(e) => { e.preventDefault(); p.dispatch({ type: 'stop' }); }}>[Encerrar]</a></>
+          {' '}<a href="#" onClick={(e) => { e.preventDefault(); p.dispatch({ type: 'stop' }); }}>[Encerrar]</a>
+          {activityQuests(p.snap.state).map((r) => <span key={r.q.id} className="docs-linked"><br />Ticket vinculado ({r.main ? 'roadmap' : 'diário'}): {goalDocsText(r.q.goal)} · {r.done ? <b>pronto para fechar</b> : `${num(Math.min(r.progress, r.target))}/${num(r.target)}`}</span>)}</>
         : p.snap.state.lastStop === 'hp' ? 'encerrado (memória esgotada; liberando memória)'
           : p.snap.state.lastStop === 'ingredientes' ? 'encerrado (entradas insuficientes)'
           : p.snap.state.lastStop === 'ferramenta' ? 'encerrado (driver incompatível)'
@@ -182,7 +183,7 @@ function PipelinePage(p: SkinProps & { skill: CraftSkillId }) {
               <tr key={r.def.id}>
                 <td><code>{r.def.docsName}</code></td>
                 <td>{r.def.levelReq}</td>
-                <td>{Object.entries(r.def.inputs).map(([id, q]) => `${q}× ${ITEMS[id].docsName} (${num(state.inventory[id] ?? 0)})`).join(', ')}</td>
+                <td>{Object.entries(r.def.inputs).map(([id, q]) => { const l = inputLabel(state, id, true); return `${q}× ${l.name} (${num(l.have)})`; }).join(', ')}</td>
                 <td><code>{ITEMS[r.def.output].docsName}</code></td>
                 <td>{secs(r.durationMs)}</td>
                 <td>{r.locked ? <span className="muted">requer v{r.def.levelReq}</span> : r.active ? 'em execução' : r.canMake ? <>

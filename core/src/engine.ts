@@ -1,4 +1,4 @@
-import {
+import { groupOf, groupMembers,
   ACTION_BY_ID, BAG_CAPACITY, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
   ITEMS, MAX_DEFENSE, MAX_LEVEL, OFFLINE_CAP_MS, RECIPE_BY_ID, SKILLS, SPECS, TOOL_SPEED_PER_TIER, ZONE_BY_ID,
   type GatherAction, type GatherSkillId, type HuntZone, type Recipe, type SkillId, type SpecId,
@@ -9,8 +9,12 @@ import { MAIN_QUESTS, dailyQuests, dayIndex, goalTarget, type QuestDef } from '.
 // ---------- XP e níveis ----------
 
 /** XP para ir do nível L ao L+1. */
+/** Escala da curva de XP: XP para passar do nível L = XP_CURVE × L^1,75. */
+export const XP_CURVE = 20;
+
 export function xpToNext(level: number): number {
-  return Math.round(40 * Math.pow(level, 1.75));
+  // 13/12: metade do XP de antes (40 → 20) para o protótipo andar mais rápido; os tempos de ação não mudaram.
+  return Math.round(XP_CURVE * Math.pow(level, 1.75));
 }
 
 const XP_TABLE: number[] = (() => {
@@ -192,12 +196,12 @@ export function killDurationMs(z: HuntZone, specLevel: number): number {
 
 /**
  * Dano por abate. Monstro de força igual ou maior sempre tira HP (+8% por nível abaixo do recomendado).
- * Acima do recomendado o dano cai 5% por nível: 20 níveis acima, o herói não perde mais HP.
+ * Acima do recomendado o dano cai 20% por nível: 5 níveis acima, o herói não perde mais HP.
  * A comida de defesa reduz o resultado.
  */
 export function damagePerKill(z: HuntZone, specLevel: number, defensePct = 0): number {
   const diff = specLevel - z.recommendedLevel;
-  const factor = diff <= 0 ? 1 - 0.08 * diff : Math.max(0, 1 - 0.05 * diff);
+  const factor = diff <= 0 ? 1 - 0.08 * diff : Math.max(0, 1 - 0.2 * diff);
   return z.damage * factor * (1 - defensePct / 100);
 }
 
@@ -258,7 +262,7 @@ function emptyReport(elapsedMs: number, effectiveMs: number): Report {
 function addItem(s: GameState, r: Report, id: string, qty: number) {
   s.inventory[id] = (s.inventory[id] ?? 0) + qty;
   r.items[id] = (r.items[id] ?? 0) + qty;
-  track(s, 'obter', id, qty);
+  track(s, 'obter', groupOf(id), qty);
 }
 
 // ---------- Missões ----------
@@ -371,7 +375,7 @@ function completeOne(s: GameState, a: Activity, r: Report): 'bag' | StopReason |
   } else if (a.kind === 'craft') {
     const rec = RECIPE_BY_ID[a.recipeId];
     if (!hasInputs(s, rec)) return 'ingredientes';
-    for (const [id, q] of Object.entries(rec.inputs)) takeItem(s, r, id, q);
+    for (const [id, q] of Object.entries(rec.inputs)) takeGroup(s, r, id, q);
     addItem(s, r, rec.output, 1);
     addXp(s, r, rec.skill, rec.xp);
     if (a.remaining !== undefined) {
@@ -387,7 +391,7 @@ function completeOne(s: GameState, a: Activity, r: Report): 'bag' | StopReason |
     const z = ZONE_BY_ID[a.zoneId];
     const lvl = skillLevel(s, a.spec);
     s.hp = Math.max(0, s.hp - damagePerKill(z, lvl, totalDefense(s)));
-    track(s, 'matar', z.id, 1);
+    track(s, 'matar', z.group ?? z.id, 1);
     addXp(s, r, a.spec, Math.round(z.xpPerKill * (1 + buffPct(s, 'xp') / 100)));
     const silver = z.silver[0] + Math.floor(nextRandom(s) * (z.silver[1] - z.silver[0] + 1));
     s.silver += silver;
@@ -400,7 +404,21 @@ function completeOne(s: GameState, a: Activity, r: Report): 'bag' | StopReason |
 }
 
 export function hasInputs(s: GameState, rec: Recipe): boolean {
-  return Object.entries(rec.inputs).every(([id, q]) => (s.inventory[id] ?? 0) >= q);
+  return Object.entries(rec.inputs).every(([id, q]) => groupCount(s, id) >= q);
+}
+
+/** Quantos itens servem onde a receita pede `base`: o próprio e as variantes. */
+export function groupCount(s: GameState, base: string): number {
+  return groupMembers(base).reduce((n, id) => n + (s.inventory[id] ?? 0), 0);
+}
+
+/** Gasta `qty` do grupo, começando pelo mais barato. */
+function takeGroup(s: GameState, r: Report, base: string, qty: number) {
+  for (const id of groupMembers(base)) {
+    if (qty <= 0) break;
+    const n = Math.min(qty, s.inventory[id] ?? 0);
+    if (n > 0) { takeItem(s, r, id, n); qty -= n; }
+  }
 }
 
 /**

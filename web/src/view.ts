@@ -1,6 +1,6 @@
 import type { Page } from './disguise.ts';
 import {
-  ACTION_BY_ID, BAG_CAPACITY, BASIC_WEAPON, GATHER_ACTIONS, HUNT_ZONES, ITEMS, RECIPES, RECIPE_BY_ID, ZONE_BY_ID, activityDurationMs,
+  groupOf, groupCount, groupMembers, GROUP_NOUN, ACTION_BY_ID, BAG_CAPACITY, BASIC_WEAPON, GATHER_ACTIONS, HUNT_ZONES, ITEMS, RECIPES, RECIPE_BY_ID, ZONE_BY_ID, activityDurationMs,
   SKILLS, bagCount, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
   FARM_BUILDINGS, canBuild, TRAIN_ACTIONS, TRAIN_BY_ID, STAMINA_MAX, STAMINA_REGEN_FULL_MS, DUNGEONS, dungeonOdds, type PericiaId, SPECS, type Command, type Goal, type Recipe,
   type CraftSkillId, type GameState, type GatherSkillId, type SkillId, type SpecId,
@@ -70,7 +70,7 @@ export function craftRows(s: GameState, skill: CraftSkillId) {
     locked: lvl < r.levelReq,
     canMake: hasInputs(s, r),
     /** Quantas vezes dá para fazer com o que há no inventário. */
-    batches: Math.min(...Object.entries(r.inputs).map(([id, q]) => Math.floor((s.inventory[id] ?? 0) / q))),
+    batches: Math.min(...Object.entries(r.inputs).map(([id, q]) => Math.floor(groupCount(s, id) / q))),
     durationMs: gatherDurationMs(r, lvl),
     active: s.activity?.kind === 'craft' && s.activity.recipeId === r.id,
   }));
@@ -132,6 +132,26 @@ export function gearStatText(id: string, docs = false): string {
   return docs ? `+${it.hp} MB, -${it.defense}% consumo` : `+${it.hp} vida, −${it.defense}% dano`;
 }
 
+/** Missões (principal e diárias) ainda abertas que a atividade em curso faz andar. */
+export function activityQuests(s: GameState) {
+  const a = s.activity;
+  if (!a) return [];
+  const items = new Set<string>();
+  let skill: SkillId | null = null;
+  let zone: string | null = null;
+  if (a.kind === 'gather') { const d = ACTION_BY_ID[a.actionId]; skill = d.skill; items.add(groupOf(d.item)); for (const id of Object.keys(d.extra ?? {})) items.add(id); }
+  if (a.kind === 'craft') { const r = RECIPE_BY_ID[a.recipeId]; skill = r.skill; items.add(r.output); }
+  if (a.kind === 'hunt') { const z = ZONE_BY_ID[a.zoneId]; skill = a.spec; zone = z.group ?? z.id; items.add(z.hideItem); items.add(z.meatItem); }
+  if (a.kind === 'train') skill = TRAIN_BY_ID[a.actionId].skill;
+  const v = questsView(s);
+  const rows = [...(v.main ? [{ ...v.main, main: true }] : []), ...v.dailies.map((r) => ({ ...r, main: false }))];
+  return rows.filter((r) => {
+    if (r.claimed) return false;
+    const g = r.q.goal;
+    return (g.kind === 'obter' && items.has(g.item)) || (g.kind === 'matar' && g.zone === zone) || (g.kind === 'nivel' && g.skill === skill);
+  });
+}
+
 export function questsView(s: GameState) {
   const main = currentMainQuest(s);
   const row = (q: QuestDef) => ({ q, progress: questProgress(s, q), target: goalTarget(q.goal), done: questDone(s, q), claimed: isClaimed(s, q) });
@@ -179,7 +199,10 @@ function isCurrent(s: GameState, cmd: Command): boolean {
 
 /** Onde se obtém um item: coleta, produção ou caçada. Se faltar ingrediente, segue a cadeia até a origem. */
 function goForItem(s: GameState, item: string, depth = 0): QuestGo | null {
-  const gather = GATHER_ACTIONS.find((a) => a.item === item) ?? GATHER_ACTIONS.find((a) => a.extra?.[item]);
+  // No grupo (item base + variantes), a melhor opção já liberada e com ferramenta; senão a base.
+  const options = GATHER_ACTIONS.filter((a) => groupOf(a.item) === item);
+  const gather = [...options].reverse().find((a) => skillLevel(s, a.skill) >= a.levelReq && canGather(s, a))
+    ?? options[0] ?? GATHER_ACTIONS.find((a) => a.extra?.[item]);
   if (gather) {
     const page: Page = { name: 'habilidades', skill: gather.skill };
     if (skillLevel(s, gather.skill) < gather.levelReq) return { page, note: `${gather.name} exige ${SKILLS[gather.skill].name} no nível ${gather.levelReq}.`, docsNote: `${gather.docsName} exige v${gather.levelReq}.` };
@@ -188,9 +211,10 @@ function goForItem(s: GameState, item: string, depth = 0): QuestGo | null {
   }
   const rec = RECIPES.find((r) => r.output === item);
   if (rec) return goForRecipe(s, rec, depth);
-  const zone = HUNT_ZONES.find((z) => z.hideItem === item || z.meatItem === item);
-  if (zone) {
+  const zones = HUNT_ZONES.filter((z) => z.hideItem === item || z.meatItem === item);
+  if (zones.length) {
     const spec = bestSpec(s);
+    const zone = [...zones].reverse().find((z) => skillLevel(s, spec) >= z.recommendedLevel) ?? zones[0];
     return { page: { name: 'cacada', spec }, cmd: { type: 'hunt', zoneId: zone.id, spec } };
   }
   return null;
@@ -201,7 +225,7 @@ function goForRecipe(s: GameState, rec: Recipe, depth: number): QuestGo {
   if (!isUnlocked(s, rec.skill)) return { page };
   if (skillLevel(s, rec.skill) < rec.levelReq) return { page, note: `${rec.name} exige ${SKILLS[rec.skill].name} no nível ${rec.levelReq}.`, docsNote: `${rec.docsName} exige v${rec.levelReq}.` };
   if (hasInputs(s, rec)) return { page, cmd: { type: 'craft', recipeId: rec.id } };
-  const missing = Object.entries(rec.inputs).find(([id, q]) => (s.inventory[id] ?? 0) < q)!;
+  const missing = Object.entries(rec.inputs).find(([id, q]) => groupCount(s, id) < q)!;
   const sub = depth < 4 ? goForItem(s, missing[0], depth + 1) : null;
   if (!sub) return { page, note: `Falta ${ITEMS[missing[0]].name} para ${rec.name}.`, docsNote: `Falta ${ITEMS[missing[0]].docsName}.` };
   return {
@@ -291,4 +315,12 @@ export function dungeonsFor(skill: PericiaId) {
 
 export function dungeonsView(s: GameState) {
   return DUNGEONS.map((d) => ({ d, ...dungeonOdds(s, d) }));
+}
+
+/** Como mostrar um ingrediente: o item base, ou "peixes T1" quando qualquer variante serve. */
+export function inputLabel(s: GameState, id: string, docs = false) {
+  const it = ITEMS[id];
+  const noun = GROUP_NOUN[id.split('_')[0]];
+  const many = groupMembers(id).length > 1;
+  return { name: docs ? (many ? `${it.docsName.split('@')[0]}@${it.tier}.*` : it.docsName) : many && noun ? `${noun} T${it.tier}` : it.name, have: groupCount(s, id), many, hint: many ? groupMembers(id).map((m) => ITEMS[m].name).join(', ') : '' };
 }

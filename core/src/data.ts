@@ -96,6 +96,8 @@ export interface ItemDef {
   food?: FoodEffect;
   /** Poção: % do HP máximo que cura. */
   healPct?: number;
+  /** Variante de um recurso: serve onde a receita pede o item base (ex.: Lambari conta como peixe T1). */
+  group?: string;
 }
 
 const NAMES = {
@@ -116,6 +118,46 @@ const NAMES = {
 };
 const PRICE = [2, 6, 15, 35, 80];
 
+/**
+ * Opções extras dentro de cada tier: abrem nestes níveis, entre o item base do tier e o do próximo,
+ * e cada uma dá mais XP que a anterior.
+ */
+export const VARIANT_LEVELS = [[3, 6, 10], [19, 23, 27], [35, 40, 45], [55, 60, 65], [76, 83, 90]];
+/**
+ * XP de uma ação pelo nível exigido: os valores de `perTier` valem nos níveis 1, 15, 30, 50 e 70
+ * (e ×1,8 no 100), e entre eles o XP cresce em progressão geométrica. Assim nível maior sempre dá mais XP.
+ */
+/** XP por ação = base × nível^0,8: cresce rápido nos níveis baixos e continua subindo até o 100. */
+export const XP_LEVEL_POWER = 0.8;
+export function levelXp(base: number, level: number): number {
+  return Math.round(base * Math.pow(Math.max(1, level), XP_LEVEL_POWER));
+}
+export function xpForLevel(perTier: number[], level: number): number {
+  const L = [1, 15, 30, 50, 70, 100], V = [...perTier, perTier[4] * 1.8];
+  let i = 0;
+  while (i < L.length - 2 && level >= L[i + 1]) i++;
+  const f = Math.min(1, Math.max(0, (level - L[i]) / (L[i + 1] - L[i])));
+  return Math.round(V[i] * Math.pow(V[i + 1] / V[i], f));
+}
+/** Agricultura já tem Milho e ervas entre os tiers, então os legumes extras ficam em níveis livres. */
+const FARM_VARIANT_LEVELS = [[7, 9, 12], [22, 25, 28], [36, 43, 47], [56, 63, 67], [76, 84, 90]];
+/** XP entre o base do tier (k = 0) e o base do próximo (k = 4), em progressão geométrica. */
+function between(base: number[], next: number, i: number, k: number): number {
+  const a = base[i], b = base[i + 1] ?? next;
+  return Math.round(a * Math.pow(b / a, k / 4));
+}
+const VARIANT_NAMES: Record<'ore' | 'wood' | 'fish' | 'crop', string[][]> = {
+  ore: [['Arenito', 'Calcário', 'Granito'], ['Malaquita', 'Azurita', 'Cobre nativo'], ['Hematita', 'Magnetita', 'Ferro meteórico'], ['Pepita de ouro', 'Veio de ouro', 'Ouro aluvial'], ['Mithril bruto', 'Veio de mithril', 'Mithril estelar']],
+  wood: [['Bétula', 'Faia', 'Bordo'], ['Castanheira', 'Nogueira', 'Cerejeira'], ['Cedro', 'Mogno', 'Ébano'], ['Sequoia', 'Pau-ferro', 'Pau-brasil'], ['Árvore-prata', 'Árvore-espiral', 'Árvore-sol']],
+  fish: [['Lambari', 'Tilápia', 'Bagre'], ['Carpa', 'Tucunaré', 'Dourado'], ['Robalo', 'Pescada', 'Badejo'], ['Garoupa', 'Marlim', 'Espadarte'], ['Peixe-dragão', 'Peixe-espectro', 'Leviatã-menor']],
+  crop: [['Rabanete', 'Cebola', 'Beterraba'], ['Pimentão', 'Berinjela', 'Abobrinha'], ['Pepino-real', 'Mandioca', 'Inhame'], ['Pera-dourada', 'Uva-solar', 'Romã-de-fogo'], ['Fruta-cometa', 'Fruta-aurora', 'Fruta-astral']],
+};
+const VARIANT_ITEM_NAME: Record<keyof typeof VARIANT_NAMES, (n: string) => string> = {
+  ore: (n) => n, wood: (n) => `Madeira de ${n}`, fish: (n) => n, crop: (n) => n,
+};
+/** Nome do grupo, para metas e receitas que aceitam qualquer variante. */
+export const GROUP_NOUN: Record<string, string> = { ore: 'minérios', wood: 'madeiras', fish: 'peixes', crop: 'legumes', hide: 'couros', meat: 'carnes' };
+
 export const ITEMS: Record<string, ItemDef> = {};
 function item(def: Omit<ItemDef, 'kind'> & { kind?: ItemDef['kind'] }) {
   ITEMS[def.id] = { kind: 'recurso', ...def };
@@ -125,17 +167,38 @@ for (let t = 1; t <= 5; t++) {
   item({ id: `ore_t${t}`, name: t === 1 ? 'Pedra' : `Minério de ${NAMES.ore[i]}`, docsName: `ore-pack@${t}.0`, tier: t, price: p });
   item({ id: `wood_t${t}`, name: `Madeira de ${NAMES.wood[i]}`, docsName: `timber-pack@${t}.0`, tier: t, price: p });
   item({ id: `fish_t${t}`, name: NAMES.fish[i], docsName: `stream-pack@${t}.0`, tier: t, price: p });
-  item({ id: `hide_t${t}`, name: NAMES.hide[i], docsName: `hide-pack@${t}.0`, tier: t, price: p + 1 });
+  // Três couros por tier, de animais diferentes; cada um vira peças diferentes na Forja.
+  const tl = t === 1 ? '' : ` (T${t})`;
+  item({ id: `hide_t${t}`, name: `Couro leve${tl}`, docsName: `hide-pack@${t}.0`, tier: t, price: p + 1 });
+  item({ id: `hide_t${t}_fino`, name: `Couro fino${tl}`, docsName: `hide-fine@${t}.0`, tier: t, price: p + 1 });
+  item({ id: `hide_t${t}_grosso`, name: `Couro grosso${tl}`, docsName: `hide-thick@${t}.0`, tier: t, price: p + 2 });
   item({ id: `meat_t${t}`, name: NAMES.meat[i], docsName: `raw-pack@${t}.0`, tier: t, price: p });
   item({ id: `crop_t${t}`, name: NAMES.crop[i], docsName: `seed-pack@${t}.0`, tier: t, price: p });
   item({ id: `grain_t${t}`, name: NAMES.grain[i], docsName: `grain-pack@${t}.0`, tier: t, price: p });
   item({ id: `herb_t${t}`, name: NAMES.herb[i], docsName: `leaf-pack@${t}.0`, tier: t, price: p + 1 });
   item({ id: `bar_t${t}`, name: NAMES.bar[i], docsName: `ore-build@${t}.0`, tier: t, price: p * 3 });
   item({ id: `plank_t${t}`, name: NAMES.plank[i], docsName: `timber-build@${t}.0`, tier: t, price: p * 3 });
-  item({ id: `leather_t${t}`, name: NAMES.leather[i], docsName: `hide-build@${t}.0`, tier: t, price: p * 3 + 2 });
+  item({ id: `leather_t${t}`, name: `Couro curtido leve${tl}`, docsName: `hide-build@${t}.0`, tier: t, price: p * 3 + 2 });
+  item({ id: `leather_t${t}_fino`, name: `Couro curtido fino${tl}`, docsName: `hide-fine-build@${t}.0`, tier: t, price: p * 3 + 2 });
+  item({ id: `leather_t${t}_grosso`, name: `Couro curtido grosso${tl}`, docsName: `hide-thick-build@${t}.0`, tier: t, price: p * 3 + 5 });
   item({ id: `grilled_t${t}`, name: NAMES.grilled[i], docsName: `cfg-shield@${t}.0`, tier: t, price: p * 3, kind: 'comida', food: { kind: 'defesa', pct: 10 + 5 * i } });
   item({ id: `stew_t${t}`, name: NAMES.stew[i], docsName: `cfg-boost@${t}.0`, tier: t, price: p * 5, kind: 'comida', food: { kind: 'xp', pct: 10 + 5 * i } });
   item({ id: `potion_t${t}`, name: NAMES.potion[i], docsName: `gc-pack@${t}.0`, tier: t, price: p * 4, kind: 'pocao', healPct: 30 + 10 * i });
+  for (const kind of Object.keys(VARIANT_NAMES) as (keyof typeof VARIANT_NAMES)[]) {
+    VARIANT_NAMES[kind][i].forEach((n, k) => item({
+      id: `${kind}_t${t}_${k + 2}`, name: VARIANT_ITEM_NAME[kind](n), docsName: `${({ ore: 'ore', wood: 'timber', fish: 'stream', crop: 'seed' })[kind]}-pack@${t}.${k + 1}`,
+      tier: t, price: Math.round(p * (1 + 0.3 * (k + 1))), group: `${kind}_t${t}`,
+    }));
+  }
+}
+
+/** Item base que o item representa nas receitas e metas (ele mesmo, se não for variante). */
+export function groupOf(id: string): string {
+  return ITEMS[id]?.group ?? id;
+}
+/** O item base e as variantes, do mais barato ao mais caro (ordem em que as receitas gastam). */
+export function groupMembers(base: string): string[] {
+  return Object.values(ITEMS).filter((it) => it.id === base || it.group === base).sort((a, b) => a.price - b.price).map((it) => it.id);
 }
 
 // Fazenda e materiais de construção
@@ -237,9 +300,25 @@ for (const line of GATHER_LINES) {
       tool: `${line.tool} T${t}`,
       ...(line.extra ? { extra: line.extra } : {}),
     });
+    const names = VARIANT_NAMES[line.item as keyof typeof VARIANT_NAMES];
+    if (names) {
+      names[t - 1].forEach((n, k) => GATHER_ACTIONS.push({
+        id: `${line.skill}_${line.item}_t${t}_${k + 2}`,
+        skill: line.skill,
+        name: `${line.verb} ${n}`,
+        docsName: `${SKILLS[line.skill].docsName}/${line.item}-t${t}.${k + 1}`,
+        tier: t,
+        levelReq: (line.skill === 'agricultura' ? FARM_VARIANT_LEVELS : VARIANT_LEVELS)[t - 1][k],
+        xp: between(GATHER_XP, 360, t - 1, k + 1),
+        baseMs: GATHER_MS[t - 1] + 250 * (k + 1),
+        item: `${line.item}_t${t}_${k + 2}`,
+        tool: `${line.tool} T${t}`,
+      }));
+    }
   }
 }
 GATHER_ACTIONS.sort((a, b) => a.levelReq - b.levelReq);
+for (const a of GATHER_ACTIONS) a.xp = levelXp(10, a.levelReq);
 
 // ---------- Produção (Culinária e Alquimia) ----------
 
@@ -261,20 +340,21 @@ for (let t = 1; t <= 5; t++) {
   const i = t - 1;
   RECIPES.push(
     { id: `assar_t${t}`, skill: 'culinaria', name: NAMES.grilled[i], docsName: `mod-compile/shield-t${t}`, tier: t, levelReq: TIER_LEVEL[i], xp: [12, 30, 65, 130, 240][i], baseMs: 3000, inputs: { [`fish_t${t}`]: 1 }, output: `grilled_t${t}` },
-    { id: `ensopado_t${t}`, skill: 'culinaria', name: NAMES.stew[i], docsName: `mod-compile/boost-t${t}`, tier: t, levelReq: TIER_LEVEL[i] + 5, xp: [18, 40, 85, 170, 300][i], baseMs: 4000, inputs: { [`meat_t${t}`]: 1, [`crop_t${t}`]: 1 }, output: `stew_t${t}` },
+    { id: `ensopado_t${t}`, skill: 'culinaria', name: NAMES.stew[i], docsName: `mod-compile/boost-t${t}`, tier: t, levelReq: [8, 21, 37, 57, 78][i], xp: [18, 40, 85, 170, 300][i], baseMs: 4000, inputs: { [`meat_t${t}`]: 1, [`crop_t${t}`]: 1 }, output: `stew_t${t}` },
     { id: `pocao_t${t}`, skill: 'alquimia', name: NAMES.potion[i], docsName: `mod-synth/gc-t${t}`, tier: t, levelReq: TIER_LEVEL[i], xp: [15, 35, 75, 150, 270][i], baseMs: 4000, inputs: { [`herb_t${t}`]: 2 }, output: `potion_t${t}` },
   );
 }
 // Forja: primeiro refina (bruto → refinado, 2 para 1), depois faz ferramentas e armaduras com o refinado.
 const ARMOR_BAR: Record<ArmorSlot, number> = { capacete: 2, peitoral: 4, luvas: 1, botas: 2 };
 const ARMOR_LEATHER: Record<ArmorSlot, number> = { capacete: 1, peitoral: 2, luvas: 2, botas: 2 };
+const ARMOR_HIDE: Record<ArmorSlot, '' | '_fino' | '_grosso'> = { capacete: '_grosso', peitoral: '', luvas: '_fino', botas: '' };
 for (let t = 1; t <= 5; t++) {
   const i = t - 1;
   const refine = { skill: 'forja' as const, tier: t, levelReq: TIER_LEVEL[i], xp: [8, 20, 45, 90, 160][i], baseMs: 3000 };
   RECIPES.push(
     { ...refine, id: `refinar_bar_t${t}`, name: NAMES.bar[i], docsName: `mod-forge/ore-build-t${t}`, inputs: { [`ore_t${t}`]: 2 }, output: `bar_t${t}` },
     { ...refine, skill: 'serraria', id: `refinar_plank_t${t}`, name: NAMES.plank[i], docsName: `mod-shape/timber-build-t${t}`, inputs: { [`wood_t${t}`]: 2 }, output: `plank_t${t}` },
-    { ...refine, id: `refinar_leather_t${t}`, name: NAMES.leather[i], docsName: `mod-forge/hide-build-t${t}`, inputs: { [`hide_t${t}`]: 2 }, output: `leather_t${t}` },
+    ...(['', '_fino', '_grosso'] as const).map((v) => ({ ...refine, id: `refinar_leather_t${t}${v}`, name: ITEMS[`leather_t${t}${v}`].name, docsName: `mod-forge/hide${v ? (v === '_fino' ? '-fine' : '-thick') : ''}-build-t${t}`, inputs: { [`hide_t${t}${v}`]: 2 }, output: `leather_t${t}${v}` })),
   );
   const base = { skill: 'forja' as const, tier: t, levelReq: TIER_LEVEL[i], xp: [20, 50, 110, 220, 400][i], baseMs: 6000 };
   for (const slot of TOOL_SLOTS) {
@@ -284,7 +364,9 @@ for (let t = 1; t <= 5; t++) {
   }
   for (const slot of ARMOR_SLOTS) {
     const out = `${slot}_t${t}`;
-    const inputs = t === 1 ? { leather_t1: ARMOR_BAR[slot] + 1 } : { [`bar_t${t}`]: ARMOR_BAR[slot], [`leather_t${t}`]: ARMOR_LEATHER[slot] };
+    // Couro de cada peça: luvas com o fino, capacete com o grosso, peitoral e botas com o leve.
+    const lt = `leather_t${t}${ARMOR_HIDE[slot]}`;
+    const inputs = t === 1 ? { [lt]: ARMOR_BAR[slot] + 1 } : { [`bar_t${t}`]: ARMOR_BAR[slot], [lt]: ARMOR_LEATHER[slot] };
     RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${SLOT_NAMES[slot].docs}-t${t}`, inputs, output: out });
   }
 }
@@ -292,7 +374,47 @@ RECIPES.push(
   { id: 'tijolo', skill: 'forja', name: 'Tijolo', docsName: 'mod-forge/block', tier: 1, levelReq: 5, xp: 15, baseMs: 4000, inputs: { ore_t1: 3 }, output: 'tijolo' },
   { id: 'omelete', skill: 'culinaria', name: 'Omelete', docsName: 'mod-compile/omni', tier: 1, levelReq: 12, xp: 25, baseMs: 3000, inputs: { ovo: 2, crop_t1: 1 }, output: 'omelete' },
 );
+
+// Opções extras de produção dentro de cada tier (mesmos níveis das variantes de coleta).
+// As receitas pedem o item base, e qualquer variante dele serve.
+const GOODS: Record<CraftSkillId, string[][]> = {
+  serraria: [['Estaca de pinho', 'Caixote de pinho', 'Barril de pinho'], ['Estaca de carvalho', 'Caixote de carvalho', 'Barril de carvalho'], ['Estaca de freixo', 'Baú de freixo', 'Barril de freixo'], ['Arco de teixo', 'Baú de teixo', 'Barril de teixo'], ['Cajado ancião', 'Baú ancião', 'Barril ancião']],
+  forja: [['Pedra de amolar', 'Pilão de pedra', 'Mó de moinho'], ['Pregos de cobre', 'Panela de cobre', 'Sino de cobre'], ['Ferradura', 'Corrente de ferro', 'Grade de ferro'], ['Anel de ouro', 'Cálice de ouro', 'Coroa de ouro'], ['Fivela de mithril', 'Elmo cerimonial', 'Estatueta de mithril']],
+  culinaria: [['Caldo de peixe', 'Ensopado com batata', 'Torta de peixe'], ['Caldeirada', 'Assado com cenoura', 'Torta de javali'], ['Salmão com abóbora', 'Pernil de urso', 'Torta de abóbora'], ['Moqueca dourada', 'Espeto de wyvern', 'Banquete do mar'], ['Sopa estelar', 'Assado de quimera', 'Festim lunar']],
+  alquimia: [['Tônico menor', 'Bálsamo menor', 'Concentrado menor'], ['Tônico', 'Bálsamo', 'Concentrado'], ['Tônico maior', 'Bálsamo maior', 'Concentrado maior'], ['Tônico superior', 'Bálsamo superior', 'Concentrado superior'], ['Tônico supremo', 'Bálsamo supremo', 'Concentrado supremo']],
+};
+const REFINE_XP = [8, 20, 45, 90, 160];
+const COOK_XP = [12, 30, 65, 130, 240];
+const BREW_XP = [15, 35, 75, 150, 270];
+const GOODS_DOCS: Record<CraftSkillId, string> = { serraria: 'mod-shape/kit', forja: 'mod-forge/kit', culinaria: 'mod-compile/cfg', alquimia: 'mod-synth/gc' };
+for (let t = 1; t <= 5; t++) {
+  const i = t - 1, p = PRICE[i];
+  for (const skill of Object.keys(GOODS) as CraftSkillId[]) {
+    GOODS[skill][i].forEach((name, k) => {
+      const id = `${skill}_bem_t${t}_${k + 1}`;
+      const inputs: Record<string, number> =
+        skill === 'serraria' ? [{ [`wood_t${t}`]: 3 }, { [`plank_t${t}`]: 2 }, { [`plank_t${t}`]: 3, [`bar_t${t}`]: 1 }][k]
+        : skill === 'forja' ? [{ [`bar_t${t}`]: 2 }, { [`bar_t${t}`]: 3 }, { [`bar_t${t}`]: 4, [`plank_t${t}`]: 1 }][k]
+        : skill === 'culinaria' ? [{ [`fish_t${t}`]: 1, [`crop_t${t}`]: 1 }, { [`meat_t${t}`]: 1, [`crop_t${t}`]: 2 }, { [`fish_t${t}`]: 2, [`grain_t${t}`]: 1, [`crop_t${t}`]: 1 }][k]
+        : [{ [`herb_t${t}`]: 3 }, { [`herb_t${t}`]: 3, [`crop_t${t}`]: 1 }, { [`herb_t${t}`]: 5 }][k];
+      const xpBase = skill === 'culinaria' ? COOK_XP : skill === 'alquimia' ? BREW_XP : REFINE_XP;
+      const value = Object.entries(inputs).reduce((n, [it, q]) => n + (ITEMS[it]?.price ?? p) * q, 0);
+      const extra = skill === 'culinaria'
+        ? { kind: 'comida' as const, food: { kind: k === 1 ? 'xp' as const : 'defesa' as const, pct: 10 + 5 * i + 3 * (k + 1) } }
+        : skill === 'alquimia' ? { kind: 'pocao' as const, healPct: 30 + 10 * i + 5 * (k + 1) } : {};
+      item({ id, name, docsName: `${GOODS_DOCS[skill].split('/')[1]}-${t}.${k + 1}`, tier: t, price: Math.round(value * 1.4), ...extra });
+      RECIPES.push({
+        id: `fazer_${id}`, skill, name, docsName: `${GOODS_DOCS[skill]}-t${t}.${k + 1}`, tier: t,
+        levelReq: VARIANT_LEVELS[i][k],
+        xp: between(xpBase, xpBase[4] * 1.8, i, k + 1), baseMs: 3500 + 500 * k, inputs, output: id,
+      });
+    });
+  }
+}
 RECIPES.sort((a, b) => a.levelReq - b.levelReq);
+// XP de produção segue só o nível exigido: quanto mais alto o nível, mais XP (mesmo nível, mesmo XP).
+const CRAFT_XP: Record<CraftSkillId, number[]> = { serraria: [12, 30, 65, 130, 240], forja: [12, 30, 65, 130, 240], culinaria: [12, 30, 65, 130, 240], alquimia: [15, 35, 75, 150, 270] };
+for (const r of RECIPES) r.xp = levelXp(CRAFT_XP[r.skill][0], r.levelReq);
 
 // ---------- Fazenda ----------
 
@@ -338,6 +460,8 @@ export interface HuntZone {
   hideItem: string;
   meatChance: number;
   meatItem: string;
+  /** Monstros extras do tier contam, nas missões, como a zona base. */
+  group?: string;
 }
 
 const ZONES: [string, string][] = [
@@ -364,6 +488,24 @@ export const HUNT_ZONES: HuntZone[] = ZONES.map(([name, docsName], i) => ({
   meatChance: 0.5,
   meatItem: `meat_t${i + 1}`,
 }));
+
+const MONSTERS = [['Raposa', 'Lobo cinzento', 'Lobo alfa'], ['Javali selvagem', 'Javali de presas', 'Javali-rei'], ['Urso pardo', 'Urso das cavernas', 'Urso ancestral'], ['Wyvern jovem', 'Wyvern de fogo', 'Wyvern-rainha'], ['Quimera menor', 'Quimera de duas cabeças', 'Quimera ancestral']];
+const KILL_XP = [15, 45, 110, 260, 520];
+for (const z of [...HUNT_ZONES]) {
+  const i = z.tier - 1;
+  MONSTERS[i].forEach((m, k) => {
+    const lvl = VARIANT_LEVELS[i][k];
+    const f = Math.pow(1.25, k + 1);
+    HUNT_ZONES.push({
+      ...z, id: `${z.id}_${k + 2}`, name: `${z.name}: ${m}`, docsName: `${z.docsName}-${k + 2}`, recommendedLevel: lvl,
+      xpPerKill: between(KILL_XP, 1000, i, k + 1), baseKillMs: z.baseKillMs + 500 * (k + 1),
+      damage: Math.round((HP_BASE + HP_PER_SPEC_LEVEL * lvl) * 0.025 * 10) / 10,
+      silver: [Math.round(z.silver[0] * f), Math.round(z.silver[1] * f)], hideItem: `hide_t${z.tier}${['_fino', '', '_grosso'][k]}`, hideChance: 0.6 + 0.05 * (k + 1), meatChance: 0.5 + 0.05 * (k + 1), group: z.id,
+    });
+  });
+}
+HUNT_ZONES.sort((a, b) => a.recommendedLevel - b.recommendedLevel);
+for (const z of HUNT_ZONES) z.xpPerKill = levelXp(15, z.recommendedLevel);
 
 export const ACTION_BY_ID = Object.fromEntries(GATHER_ACTIONS.map((a) => [a.id, a]));
 export const RECIPE_BY_ID = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
@@ -396,11 +538,26 @@ const TRAIN_NAMES: Record<PericiaId, string[]> = {
   sobrevivencia: ['Acampar no bosque', 'Achar água no deserto', 'Resistir a uma nevasca'],
 };
 const TRAIN_LEVEL = [1, 20, 40];
+const TRAIN_XP = [100, 280, 650];
+/** Treinos extras dentro de cada tier de perícia. */
+const TRAIN_EXTRA: Record<PericiaId, string[][]> = {
+  arrombar: [['Forçar baú velho', 'Arrombar janela'], ['Forçar porta reforçada', 'Derrubar barricada'], ['Forçar porta de masmorra', 'Arrombar cofre real']],
+  cadeados: [['Abrir trinco enferrujado', 'Abrir cadeado de baú'], ['Abrir fechadura de cela', 'Abrir fechadura com armadilha'], ['Abrir cofre de guilda', 'Abrir selo arcano']],
+  nadar: [['Nadar contra a correnteza', 'Prender a respiração'], ['Nadar com armadura leve', 'Atravessar corredeiras'], ['Mergulhar no mar aberto', 'Nadar no lago gelado']],
+  linguas: [['Ler mapas antigos', 'Copiar runas simples'], ['Traduzir cartas élficas', 'Ler tomos anões'], ['Decifrar idioma dracônico', 'Ler grimório proibido']],
+  malabarismo: [['Malabares com três bolas', 'Andar sobre barris'], ['Equilíbrio em telhados', 'Malabares com facas'], ['Saltar sobre armadilhas', 'Dançar na lâmina']],
+  sobrevivencia: [['Caçar com armadilha', 'Fazer fogo sem pederneira'], ['Construir abrigo', 'Achar comida na floresta'], ['Sobreviver no pântano', 'Atravessar a tundra']],
+};
+const TRAIN_EXTRA_LEVEL = [[7, 13], [27, 33], [50, 60]];
 
-export const TRAIN_ACTIONS: TrainAction[] = PERICIAS.flatMap((p) => TRAIN_NAMES[p].map((name, i) => ({
+export const TRAIN_ACTIONS: TrainAction[] = PERICIAS.flatMap((p) => TRAIN_NAMES[p].flatMap((name, i) => [{
   id: `${p}_t${i + 1}`, skill: p, name, docsName: `${SKILLS[p].docsName}/run-t${i + 1}`, tier: i + 1,
-  levelReq: TRAIN_LEVEL[i], xp: [100, 280, 650][i], baseMs: [4000, 5000, 6000][i], stamina: [4, 5, 6][i],
-})));
+  levelReq: TRAIN_LEVEL[i], xp: TRAIN_XP[i], baseMs: [4000, 5000, 6000][i], stamina: [4, 5, 6][i],
+}, ...TRAIN_EXTRA[p][i].map((n, k) => ({
+  id: `${p}_t${i + 1}_${k + 2}`, skill: p, name: n, docsName: `${SKILLS[p].docsName}/run-t${i + 1}.${k + 1}`, tier: i + 1,
+  levelReq: TRAIN_EXTRA_LEVEL[i][k], xp: Math.round(TRAIN_XP[i] * Math.pow((TRAIN_XP[i + 1] ?? 1400) / TRAIN_XP[i], (k + 1) / 3)),
+  baseMs: [4000, 5000, 6000][i] + 300 * (k + 1), stamina: [4, 5, 6][i],
+}))]));
 export const TRAIN_BY_ID = Object.fromEntries(TRAIN_ACTIONS.map((a) => [a.id, a]));
 
 // ---------- Dungeons (ainda sem combate; só os requisitos de perícia) ----------

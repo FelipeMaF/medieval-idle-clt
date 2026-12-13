@@ -60,3 +60,13 @@ html[data-skin="art"] body { background: #120d08; }
 .login-box .error { color: #b91c1c; font-size: 14px; }
 .docs select { font: inherit; font-size: 14px; padding: 2px 4px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #1f2328; }
 .docs-brand { white-space: nowrap; }
+
+/* Escolha do modo ao abrir */
+.chooser { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.chooser-box { max-width: 420px; width: 100%; border: 1px solid #d0d7de; border-radius: 8px; padding: 28px; }
+.chooser-box h1 { margin: 0 0 4px; font-size: 24px; }
+.chooser-btns { display: flex; gap: 10px; margin: 18px 0 14px; }
+.chooser-btns button { flex: 1; padding: 10px 14px; font-size: 15px; border-radius: 6px; border: 1px solid #d0d7de; background: #f6f8fa; color: #1f2328; cursor: pointer; }
+.chooser-btns button:first-child { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.chooser-btns button:hover { filter: brightness(.96); }
+.chooser-check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 10px; }

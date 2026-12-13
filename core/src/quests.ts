@@ -1,4 +1,4 @@
-import { BUILDING_BY_ID, ITEMS, SKILLS, ZONE_BY_ID, type SkillId } from './data.ts';
+import { BUILDING_BY_ID, GROUP_NOUN, ITEMS, SKILLS, ZONE_BY_ID, groupMembers, type SkillId } from './data.ts';
 
 /**
  * Missões opcionais. A principal é uma sequência que puxa a evolução das habilidades (estilo RuneScape):
@@ -24,7 +24,7 @@ export const MAIN_QUESTS: QuestDef[] = [
   { id: 'm07', title: 'Pescador', hint: 'Pesca no nível 10 abre a Culinária.', goal: { kind: 'nivel', skill: 'pesca', level: 10 }, reward: { silver: 60 } },
   { id: 'm08', title: 'O primeiro prato', hint: 'Na Culinária, asse Sardinhas.', goal: { kind: 'obter', item: 'grilled_t1', qty: 5 }, reward: { silver: 40 } },
   { id: 'm09', title: 'Lobos no bosque', hint: 'Cace no Bosque dos Lobos. Leve a Sardinha assada no slot de comida.', goal: { kind: 'matar', zone: 'zona_t1', qty: 15 }, reward: { silver: 50, items: { grilled_t1: 3 } } },
-  { id: 'm10', title: 'Curtir o couro', hint: 'Refine couro de lobo na Forja.', goal: { kind: 'obter', item: 'leather_t1', qty: 5 }, reward: { silver: 40 } },
+  { id: 'm10', title: 'Curtir o couro', hint: 'Refine Couro leve na Forja. O Lobo e o Lobo cinzento deixam esse couro.', goal: { kind: 'obter', item: 'leather_t1', qty: 5 }, reward: { silver: 40 } },
   { id: 'm11', title: 'Proteção', hint: 'Forje e equipe um Peitoral de couro.', goal: { kind: 'equipar', slot: 'peitoral', minTier: 1 }, reward: { silver: 60 } },
   { id: 'm12', title: 'Ervas do campo', hint: 'Agricultura no nível 5 colhe Erva-cura.', goal: { kind: 'obter', item: 'herb_t1', qty: 10 }, reward: { silver: 50 } },
   { id: 'm13', title: 'Agricultor', hint: 'Agricultura no nível 10 abre a Alquimia.', goal: { kind: 'nivel', skill: 'agricultura', level: 10 }, reward: { silver: 80 } },
@@ -97,7 +97,11 @@ export function dailyQuests(day: number): QuestDef[] {
 
 export function goalText(g: Goal): string {
   switch (g.kind) {
-    case 'obter': return `Obter ${g.qty} ${ITEMS[g.item].name}`;
+    case 'obter': {
+      const it = ITEMS[g.item];
+      const noun = GROUP_NOUN[g.item.split('_')[0]];
+      return noun && groupMembers(g.item).length > 1 ? `Obter ${g.qty} ${noun} T${it.tier} (${it.name} ou outro)` : `Obter ${g.qty} ${it.name}`;
+    }
     case 'matar': return `Derrotar ${g.qty} monstros em ${ZONE_BY_ID[g.zone].name}`;
     case 'nivel': return `${SKILLS[g.skill].name} no nível ${g.level}`;
     case 'equipar': return `Equipar ${g.minTier > 1 ? `T${g.minTier}+ ` : ''}no slot ${g.slot.replace('ferramenta_', 'ferramenta de ')}`;

@@ -141,7 +141,84 @@
 @keyframes breathe { 50% { transform: translateY(-3px); } }
 .scene .cape { animation: cape 2.2s ease-in-out infinite alternate; transform-origin: 0 -150px; }
 @keyframes cape { from { transform: skewX(0); } to { transform: skewX(-5deg); } }
-.scene .hero.working .arm { animation: swing .9s cubic-bezier(.5, 0, .3, 1) infinite; }
+.scene .hero.working.anim-swing .arm { animation: swing .9s cubic-bezier(.5, 0, .3, 1) infinite; }
+.scene .hero.strike .tool { transform: rotate(-30deg); }
+.scene .hero.working.strike .arm { animation: strike-arm 1s ease-in-out infinite; }
+.scene .hero.working.strike .tool { animation: strike-wrist 1s ease-in-out infinite; }
+/* 0%: descanso · 40%: ferramenta erguida atrás da cabeça · 55%: impacto no alvo · 68%: segura no alvo */
+@keyframes strike-arm { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-150deg); animation-timing-function: cubic-bezier(.6, 0, 1, .6); } 55%, 68% { transform: rotate(var(--a2)); } }
+@keyframes strike-wrist { 0%, 100% { transform: rotate(-30deg); } 40% { transform: rotate(20deg); animation-timing-function: cubic-bezier(.6, 0, 1, .6); } 55%, 68% { transform: rotate(var(--w2)); } }
+/* serra: braço à frente, lâmina deitada sobre a tora, vai e vem */
+.scene .hero.anim-saw .arm { transform: rotate(-75deg); }
+.scene .hero.anim-saw .tool { transform: rotate(75deg); }
+.scene .hero.working.anim-saw .arm { animation: saw .55s ease-in-out infinite alternate; }
+@keyframes saw { from { transform: translate(-16px, 5px) rotate(-75deg); } to { transform: translate(14px, 9px) rotate(-75deg); } }
+/* mexer: colher dentro do caldeirão, girando */
+.scene .hero.anim-stir .arm { transform: rotate(-130deg); }
+.scene .hero.anim-stir .tool { transform: rotate(88deg); }
+.scene .hero.working.anim-stir .arm { animation: stir 1.4s ease-in-out infinite; }
+@keyframes stir { 0%, 100% { transform: translate(-6px, 0) rotate(-130deg); } 25% { transform: translate(0, 3px) rotate(-127deg); } 50% { transform: translate(6px, 0) rotate(-130deg); } 75% { transform: translate(0, -3px) rotate(-133deg); } }
+/* gazua no buraco do cadeado */
+.scene .hero.anim-pick .arm { transform: rotate(-30deg); }
+.scene .hero.anim-pick .tool { transform: rotate(165deg); }
+.scene .hero.working.anim-pick .tool { animation: lockpick .7s ease-in-out infinite alternate; }
+@keyframes lockpick { from { transform: rotate(158deg); } to { transform: rotate(172deg); } }
+/* arrombar: ombro e mão contra a porta no instante do tranco */
+.scene .hero.anim-shove .arm { transform: rotate(-80deg); }
+.scene .hero.working.anim-shove .hero-body { animation: shove 1s ease-in infinite; }
+@keyframes shove { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(-10px); } 55% { transform: translateX(62px); } 68% { transform: translateX(58px); } }
+.scene .hero.working.anim-hold .arm { animation: hold 2.2s ease-in-out infinite; }
+@keyframes hold { 50% { transform: rotate(-6deg); } }
+.scene .hero.working.anim-push .arm { animation: stroke 1.1s linear infinite; }
+@keyframes stroke { 0% { transform: rotate(0); } 50% { transform: rotate(-160deg); } 100% { transform: rotate(-360deg); } }
+.scene .swim { animation: swimbob 1.1s ease-in-out infinite; }
+@keyframes swimbob { 50% { transform: translateY(6px); } }
+/* alvos com transform no SVG: só a propriedade translate, que soma ao transform */
+.scene .target.hit { animation: hitx 1s ease-out infinite; }
+@keyframes hitx { 0%, 50%, 100% { translate: 0 0; } 56% { translate: 6px 2px; } 62% { translate: -5px 0; } 70% { translate: 3px 0; } }
+.scene .target.shake { animation: shakex 1s ease-out infinite; }
+@keyframes shakex { 0%, 50%, 100% { translate: 0 0; } 55% { translate: 5px 0; } 62% { translate: -4px 0; } 70% { translate: 2px 0; } }
+.scene .monster { animation: idle 1.8s ease-in-out infinite; }
+@keyframes idle { 50% { translate: 0 -4px; } }
+.scene .monster.hit { animation: recoil 1s ease-out infinite; }
+@keyframes recoil { 0%, 50%, 100% { translate: 0 0; } 58% { translate: 18px -6px; } 75% { translate: 6px 0; } }
+.scene .bobber { animation: bob 2.4s ease-in-out infinite; }
+@keyframes bob { 50% { translate: 0 4px; } }
+.scene .bobber.bite { animation: bite 1.6s ease-in-out infinite; }
+@keyframes bite { 0%, 60%, 100% { translate: 0 0; } 70% { translate: 0 14px; } 80% { translate: 0 2px; } 88% { translate: 0 10px; } }
+.scene .hen { animation: hop 3.2s ease-in-out infinite; }
+@keyframes hop { 0%, 70%, 100% { translate: 0 0; } 78% { translate: 6px -10px; } 86% { translate: 10px 0; } }
+.scene .hen-head { transform-origin: 22px -48px; animation: peck 1.6s ease-in-out infinite; }
+@keyframes peck { 0%, 55%, 100% { transform: rotate(0); } 65% { transform: rotate(48deg); } 75% { transform: rotate(10deg); } 82% { transform: rotate(44deg); } }
+/* partículas */
+.scene .burst circle { opacity: 0; animation: burst .9s ease-out infinite; }
+.scene .burst.dust circle, .scene .burst.leaf circle { animation-duration: 1.4s; }
+.scene .burst.bubble circle { animation-duration: 1.8s; }
+@keyframes burst { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+.scene .burst.leaf circle { animation-name: leaf; }
+@keyframes leaf { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), 160px); } }
+.scene .wave { animation: wave 3.5s ease-in-out infinite; opacity: .8; }
+@keyframes wave { 0%, 100% { transform: translateX(0); opacity: .2; } 50% { transform: translateX(14px); opacity: .9; } }
+.scene .wave.flow { animation: flow 2.2s linear infinite; }
+@keyframes flow { from { transform: translateX(-40px); opacity: 0; } 30% { opacity: .9; } to { transform: translateX(80px); opacity: 0; } }
+.scene .fire { transform-box: fill-box; transform-origin: 50% 100%; animation: fire .45s ease-in-out infinite alternate; }
+.scene .fire.f2 { animation-duration: .33s; }
+@keyframes fire { from { transform: scale(1, .86); } to { transform: scale(.94, 1.08); } }
+.scene .steam { fill: #f4efe6; opacity: 0; transform-box: fill-box; transform-origin: center; animation: steam 3.2s ease-out infinite; }
+.scene .steam.green { fill: #b9f0a8; }
+@keyframes steam { 0% { opacity: .7; transform: translate(0, 0) scale(.6); } 100% { opacity: 0; transform: translate(10px, -90px) scale(2); } }
+.scene .glow { animation: hotglow .8s ease-in-out infinite alternate; }
+@keyframes hotglow { from { opacity: .7; } to { opacity: 1; filter: brightness(1.3); } }
+.scene .flask { animation: flask 2s ease-in-out infinite alternate; }
+@keyframes flask { from { opacity: .6; } to { opacity: 1; } }
+.scene .sprout { animation: sprout 4s ease-in-out infinite alternate; }
+@keyframes sprout { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.scene .lock.jiggle { animation: jiggle .8s ease-in-out infinite; }
+@keyframes jiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } }
+.scene .rune { animation: rune 2.4s ease-in-out infinite; }
+@keyframes rune { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.scene .juggle { animation: juggle 1s ease-in-out infinite; }
+@keyframes juggle { 0% { transform: translate(0, 60px); } 25% { transform: translate(-26px, -10px); } 50% { transform: translate(0, -60px); } 75% { transform: translate(26px, -10px); } 100% { transform: translate(0, 60px); } }
 @keyframes swing { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-70deg); } 55% { transform: rotate(18deg); } }
 
 @media (max-width: 800px) { .stage { margin: -12px -12px 12px; height: clamp(230px, 40vh, 340px); } }
@@ -235,3 +312,16 @@
   .art-top .art-stat { padding: 3px 7px; }
   .art-tabs button, .art-tab { padding: 6px 10px; }
 }
+/* missões que a atividade em curso faz andar */
+.art-activity { flex-wrap: wrap; }
+.art-act-quests { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.art-act-quest { display: grid; grid-template-columns: auto minmax(0, 1fr) 160px auto; align-items: center; gap: 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 2px 0; }
+.art-act-quest .tag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.art-act-quest .qname { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art-act-quest .bar { height: 6px; }
+.art-act-quest .fill.quest { background: #7fb2e0; }
+.art-act-quest .qnum { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.art-act-quest.done .fill.quest { background: #7fd36b; }
+.art-act-quest.done .qnum { color: #7fd36b; font-weight: 600; }
+.art-act-quest:hover .qname { text-decoration: underline; }
+@media (max-width: 640px) { .art-act-quest { grid-template-columns: minmax(0, 1fr) auto; } .art-act-quest .tag { display: none; } .art-act-quest .bar { grid-column: 1 / -1; grid-row: 2; } }

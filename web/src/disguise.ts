@@ -119,6 +119,10 @@ export function useDisguise() {
     return (session.getItem(SKIN_KEY) as Skin | null) ?? 'art';
   });
   const [page, setPage] = useState<Page>(() => pageFromPath(location.pathname));
+  // Ao abrir numa janela nova, pergunta o modo (pedido do Felipe, 13/12). Não pergunta no celular (sem docs),
+  // com "Sempre abrir no modo docs" ligado, nem ao recarregar a mesma aba (a escolha fica na sessão da aba).
+  const [chosen, setChosen] = useState<boolean>(() => MOBILE || prefs.alwaysDocs || session.getItem(SKIN_KEY) !== null);
+  const choose = useCallback((s: Skin) => { setSkinState(s); session.setItem(SKIN_KEY, s); setChosen(true); }, []);
 
   const setSkin = useCallback((s: Skin) => { if (MOBILE) return; setSkinState(s); session.setItem(SKIN_KEY, s); }, []);
   const toggle = useCallback(() => setSkinState((s) => {
@@ -138,11 +142,11 @@ export function useDisguise() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const t = performance.now();
-      if (t - last < 400) { toggle(); last = -Infinity; } else last = t;
+      if (t - last < 400) { if (chosen) toggle(); else choose('docs'); last = -Infinity; } else last = t;
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle]);
+  }, [toggle, chosen, choose]);
 
   // Toque duplo com dois dedos (celular).
   useEffect(() => {
@@ -158,10 +162,10 @@ export function useDisguise() {
 
   // Ao ir para segundo plano, já vira docs (a foto da tela de apps recentes sai como documentação).
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden' && prefs.hideOnLeave) setSkin('docs'); };
+    const onHide = () => { if (document.visibilityState === 'hidden' && prefs.hideOnLeave) { setSkin('docs'); setChosen(true); } };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [prefs.hideOnLeave, setSkin]);
 
-  return { skin, setSkin, toggle, page, setPage, prefs, setPrefs };
+  return { skin, setSkin, toggle, page, setPage, prefs, setPrefs, chosen, choose };
 }

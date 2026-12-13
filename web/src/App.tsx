@@ -26,6 +26,7 @@ export default function App() {
   const d = useDisguise();
 
   if (!snap.session || !snap.state) return <Login error={snap.error} skin={d.skin} />;
+  if (!d.chosen) return <ModeChooser choose={d.choose} alwaysDocs={(v) => d.setPrefs({ ...d.prefs, alwaysDocs: v })} />;
 
   const props: SkinProps = {
     snap: snap as SkinProps['snap'],
@@ -74,6 +75,27 @@ function Login({ error, skin }: { error: string | null; skin: Skin }) {
           <a href="#" onClick={(e) => { e.preventDefault(); client.playAsGuest(); }}>Continuar sem conta</a> (salvo só neste aparelho)
         </p>
       </form>
+    </div>
+  );
+}
+
+/** Primeira tela ao abrir numa janela nova (só PC): escolhe o modo. Discreta, com o visual do modo docs. */
+function ModeChooser({ choose, alwaysDocs }: { choose: (s: Skin) => void; alwaysDocs: (v: boolean) => void }) {
+  const [always, setAlways] = useState(false);
+  return (
+    <div className="docs chooser">
+      <div className="chooser-box">
+        <h1>Codex</h1>
+        <p className="muted">Como deseja abrir?</p>
+        <div className="chooser-btns">
+          <button onClick={() => choose('art')}>Modo Normal</button>
+          <button onClick={() => { if (always) alwaysDocs(true); choose('docs'); }}>Modo Docs</button>
+        </div>
+        <label className="chooser-check">
+          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} /> Sempre abrir no Modo Docs, sem perguntar
+        </label>
+        <p className="muted small">Atalho: Esc duas vezes abre no Modo Docs. Dá para trocar depois a qualquer momento.</p>
+      </div>
     </div>
   );
 }
