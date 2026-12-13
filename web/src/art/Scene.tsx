@@ -6,9 +6,11 @@ import { useEffect, useRef } from 'react';
  * Parallax leve pelo mouse/inclinação e animações em CSS (nuvens, fumaça, bandeiras, água, partículas).
  * É um placeholder: a ideia é trocar cada camada por arte de verdade sem mudar a estrutura.
  */
-export type HeroTool = 'sword' | 'pickaxe' | 'axe' | 'rod' | 'hoe' | 'hammer' | 'saw' | 'spoon' | 'pick' | null;
+export type HeroTool = 'sword' | 'pickaxe' | 'axe' | 'rod' | 'hoe' | 'hammer' | 'saw' | 'spoon' | 'pick' | 'staff' | 'holystaff' | 'bow' | 'mace' | null;
+/** Roupa do herói. Por enquanto uma por classe; no futuro, montada a partir do equipamento. */
+export type Outfit = 'guerreiro' | 'mago' | 'arqueiro' | 'clerigo';
 /** Como o braço se mexe trabalhando: golpe de cima para baixo, vai e vem (serrote), mexer (panela), parado (vara). */
-export type HeroAnim = 'swing' | 'saw' | 'stir' | 'hold' | 'push' | 'pick' | 'shove';
+export type HeroAnim = 'swing' | 'saw' | 'stir' | 'hold' | 'push' | 'pick' | 'shove' | 'cast' | 'shoot';
 /** Uma cena por lugar/ação. Cada uma é feita de camadas (fundo, meio, objeto da ação, frente) para trocar por arte depois. */
 export type SceneId =
   | 'vila' | 'mina' | 'bosque' | 'lago' | 'plantacao' | 'serraria' | 'forja' | 'cozinha' | 'alquimia' | 'cacada' | 'fazenda'
@@ -118,43 +120,70 @@ function Fountain() {
   );
 }
 
-function Hero({ tool, working, anim, x = 640, flip = false }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean }) {
+interface OutfitDef {
+  cape: string; torso: string; trim: string; belt: string; buckle: string; arm: string; armBack: string; legs: string; boots: string;
+  /** Manto comprido por cima das pernas (mago e clérigo). */
+  robe?: string;
+  head: 'none' | 'hat' | 'hood' | 'circlet';
+  headColor?: string;
+}
+/** Cada parte é uma camada separada: no futuro cada peça de equipamento troca a sua. */
+const OUTFITS: Record<Outfit, OutfitDef> = {
+  guerreiro: { cape: '#7a2a22', torso: '#8b8f96', trim: '#a9adb3', belt: '#5b3a1e', buckle: '#d9a441', arm: '#8b8f96', armBack: '#6f737a', legs: '#3a2c22', boots: '#2a1e15', head: 'none' },
+  mago: { cape: '#2c2a5e', torso: '#4b3f9e', trim: '#d9a441', belt: '#2c2a5e', buckle: '#8fd3ff', arm: '#4b3f9e', armBack: '#3a3180', legs: '#2c2a5e', boots: '#1e1a3a', robe: '#43388f', head: 'hat', headColor: '#3a3180' },
+  arqueiro: { cape: '#2f5a2c', torso: '#6b8f3e', trim: '#8a5a30', belt: '#5b3a1e', buckle: '#c9a227', arm: '#6b8f3e', armBack: '#557532', legs: '#4b3a26', boots: '#3a2a1a', head: 'hood', headColor: '#2f5a2c' },
+  clerigo: { cape: '#6fa0c8', torso: '#ece6d6', trim: '#d9a441', belt: '#b08a3a', buckle: '#f6dc7a', arm: '#ece6d6', armBack: '#d4cdbb', legs: '#cfc6b0', boots: '#8a6a3a', robe: '#e4dcc8', head: 'circlet', headColor: '#d9a441' },
+};
+
+function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro' }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; outfit?: Outfit }) {
+  const o = OUTFITS[outfit];
+  const strike = tool ? STRIKE[tool] : undefined;
   return (
-    <g className={`hero ${working ? 'working' : ''} anim-${anim}${tool && STRIKE[tool] ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
-      style={tool && STRIKE[tool] ? { ['--a2' as string]: `${STRIKE[tool].arm}deg`, ['--w2' as string]: `${STRIKE[tool].wrist}deg` } : undefined}>
+    <g className={`hero outfit-${outfit} ${working ? 'working' : ''} anim-${anim}${strike ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
+      style={strike ? { ['--a2' as string]: `${strike.arm}deg`, ['--w2' as string]: `${strike.wrist}deg` } : undefined}>
       <ellipse cx={0} cy={0} rx={55} ry={12} fill="#000" opacity={0.3} />
       <g className="hero-body">
-        {/* capa */}
-        <path className="cape" d="M-30 -150 Q-62 -70 -48 -6 L36 -6 Q44 -80 26 -150 Z" fill="#7a2a22" />
-        {/* pernas */}
-        <rect x={-22} y={-62} width={17} height={58} rx={5} fill="#3a2c22" />
-        <rect x={6} y={-62} width={17} height={58} rx={5} fill="#3a2c22" />
-        <rect x={-26} y={-12} width={24} height={12} rx={4} fill="#2a1e15" />
-        <rect x={4} y={-12} width={24} height={12} rx={4} fill="#2a1e15" />
-        {/* tronco com armadura */}
-        <rect x={-30} y={-150} width={60} height={95} rx={14} fill="#8b8f96" />
-        <rect x={-30} y={-90} width={60} height={14} fill="#5b3a1e" />
-        <rect x={-6} y={-90} width={12} height={14} fill="#d9a441" />
-        <path d="M-30 -140 h60 v12 h-60 Z" fill="#a9adb3" />
+        <path className="cape" d="M-30 -150 Q-62 -70 -48 -6 L36 -6 Q44 -80 26 -150 Z" fill={o.cape} />
+        <g className="layer-legs">
+          <rect x={-22} y={-62} width={17} height={58} rx={5} fill={o.legs} />
+          <rect x={6} y={-62} width={17} height={58} rx={5} fill={o.legs} />
+          <rect x={-26} y={-12} width={24} height={12} rx={4} fill={o.boots} />
+          <rect x={4} y={-12} width={24} height={12} rx={4} fill={o.boots} />
+        </g>
+        <g className="layer-torso">
+          {o.robe && <path d="M-30 -100 L-38 -14 Q0 -6 38 -14 L30 -100 Z" fill={o.robe} />}
+          <rect x={-30} y={-150} width={60} height={95} rx={14} fill={o.torso} />
+          <rect x={-30} y={-90} width={60} height={14} fill={o.belt} />
+          <rect x={-6} y={-90} width={12} height={14} fill={o.buckle} />
+          <path d="M-30 -140 h60 v12 h-60 Z" fill={o.trim} />
+          {outfit === 'clerigo' && <g fill="none" stroke={o.trim} strokeWidth={3}><circle cx={0} cy={-115} r={9} />{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <path key={a} d="M0 -127 v-5" transform={`rotate(${a} 0 -115)`} />)}</g>}
+          {outfit === 'arqueiro' && <path d="M-26 -146 L22 -84" stroke="#5b3a1e" strokeWidth={5} />}
+          {outfit === 'mago' && <path d="M0 -140 V-90" stroke={o.trim} strokeWidth={3} />}
+        </g>
         {/* braço de trás */}
-        <rect x={-42} y={-142} width={16} height={62} rx={8} fill="#6f737a" />
-        {/* cabeça */}
-        <circle cx={0} cy={-172} r={24} fill="#e0b48a" />
-        <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill="#3b2516" />
-        <path d="M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z" fill="#3b2516" />
-        <circle cx={12} cy={-176} r={2.6} fill="#2a1e15" />
-        {/* braço da frente + ferramenta */}
+        <rect x={-42} y={-142} width={16} height={62} rx={8} fill={o.armBack} />
+        {/* aljava nas costas do arqueiro */}
+        {outfit === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
+        <g className="layer-head">
+          <circle cx={0} cy={-172} r={24} fill="#e0b48a" />
+          {o.head !== 'hood' && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={outfit === 'mago' ? '#d8d4cc' : '#3b2516'} />}
+          <path d={outfit === 'mago' ? 'M-16 -160 Q0 -128 16 -160 L12 -152 Q0 -138 -12 -152 Z' : 'M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z'} fill={outfit === 'mago' ? '#d8d4cc' : '#3b2516'} />
+          <circle cx={12} cy={-176} r={2.6} fill="#2a1e15" />
+          {o.head === 'hat' && <g fill={o.headColor}><ellipse cx={0} cy={-192} rx={36} ry={8} /><path d="M-20 -194 Q-6 -230 6 -258 Q14 -232 22 -194 Z" /><path d="M-20 -198 h42 v5 h-42 Z" fill="#d9a441" /></g>}
+          {o.head === 'hood' && <path d="M-28 -168 Q-30 -206 0 -204 Q30 -206 28 -172 Q24 -190 8 -192 Q-14 -192 -20 -170 L-30 -150 Z" fill={o.headColor} />}
+          {o.head === 'circlet' && <g><path d="M-24 -184 Q0 -192 24 -184" stroke={o.headColor} strokeWidth={4} fill="none" /><circle cx={0} cy={-189} r={4} fill="#8fd3ff" /></g>}
+        </g>
+        {/* braço da frente + arma ou ferramenta */}
         <g className="arm" style={{ transformOrigin: '28px -136px' }}>
-          <rect x={22} y={-142} width={16} height={60} rx={8} fill="#8b8f96" />
+          <rect x={22} y={-142} width={16} height={60} rx={8} fill={o.arm} />
           <circle cx={30} cy={-80} r={9} fill="#e0b48a" />
-          <g transform={`translate(30 -80) rotate(${tool && STRIKE[tool] ? 90 : 0})`}><g className="tool">{toolShape(tool)}</g></g>
+          <g transform={`translate(30 -80) rotate(${strike ? 90 : 0})`}><g className="tool">{toolShape(tool)}</g></g>
         </g>
       </g>
     </g>
   );
 }
 
-/** Ângulo da ferramenta na mão: as de golpe apontam para a frente, longe do ombro, para a cabeça descrever o arco. */
 /**
  * Pose do golpe: ângulo do braço e do pulso no instante do impacto, calculados para a cabeça
  * da ferramenta cair no alvo da cena (tronco, rocha, terra, peça na bigorna, monstro),
@@ -166,6 +195,7 @@ const STRIKE: Partial<Record<NonNullable<HeroTool>, { arm: number; wrist: number
   hoe: { arm: -16, wrist: 108 },
   hammer: { arm: -104, wrist: 128 },
   sword: { arm: -28, wrist: 30 },
+  mace: { arm: -28, wrist: 30 },
 };
 const HERO_X: Partial<Record<SceneId, number>> = { bosque: 595, mina: 570, plantacao: 695, forja: 635, cacada: 565, lago: 600, serraria: 613, cozinha: 640, alquimia: 640, 'p-cadeado': 718, 'p-porta': 580 };
 
@@ -189,6 +219,14 @@ function toolShape(tool: HeroTool) {
       return <g><rect x={-2} y={-40} width={4} height={42} fill="#c9ced4" /><path d="M-2 -40 h10 v4 h-6 v4 h-4 Z" fill="#c9ced4" /></g>;
     case 'rod':
       return <g><line x1={0} y1={10} x2={120} y2={-150} stroke="#6b4524" strokeWidth={5} /></g>;
+    case 'staff':
+      return <g><rect x={-4} y={-130} width={8} height={170} rx={3} fill="#6b4524" /><path d="M-10 -128 Q0 -150 10 -128" stroke="#6b4524" strokeWidth={5} fill="none" /><circle className="orb" cx={0} cy={-142} r={12} fill="#8fd3ff" /></g>;
+    case 'holystaff':
+      return <g><rect x={-4} y={-130} width={8} height={170} rx={3} fill="#e9dcb8" /><rect x={-5} y={-20} width={10} height={6} fill="#d9a441" /><circle cx={0} cy={-146} r={17} fill="none" stroke="#d9a441" strokeWidth={4} /><path d="M0 -168 v44 M-22 -146 h44" stroke="#d9a441" strokeWidth={4} /><circle className="orb holy" cx={0} cy={-146} r={9} fill="#fff1a8" /></g>;
+    case 'bow':
+      return <g><path d="M-2 -80 Q46 0 -2 80" stroke="#7a5230" strokeWidth={7} fill="none" strokeLinecap="round" /><path className="string" d="M-2 -80 L-2 80" stroke="#e8e0cc" strokeWidth={2} /></g>;
+    case 'mace':
+      return <g><rect x={-4} y={-60} width={8} height={80} fill="#6b4524" /><circle cx={0} cy={-70} r={16} fill="#c9ced4" />{[0, 60, 120, 180, 240, 300].map((a) => <path key={a} d="M0 -86 l-4 -8 h8 Z" fill="#c9ced4" transform={`rotate(${a} 0 -70)`} />)}</g>;
     case 'sword':
       return <g><rect x={-3} y={-92} width={7} height={80} fill="#c9ced4" /><rect x={-14} y={-14} width={29} height={6} fill="#d9a441" /><rect x={-3} y={-8} width={7} height={18} fill="#5b3a1e" /></g>;
     default:
@@ -566,7 +604,7 @@ function Alquimia({ working }: { working: boolean }) {
 const MONSTER_COLORS = ['#6f6a64', '#6b4a32', '#5a3d2a', '#3f6b4a', '#6a3f6b'];
 
 /** Caçada: clareira com um monstro na frente do herói; ele recua quando leva o golpe. */
-function Cacada({ working, tier }: { working: boolean; tier: number }) {
+function Cacada({ working, tier, shot }: { working: boolean; tier: number; shot: 'bolt' | 'arrow' | 'holy' | null }) {
   const c = MONSTER_COLORS[(tier - 1) % 5];
   return (
     <>
@@ -587,7 +625,11 @@ function Cacada({ working, tier }: { working: boolean; tier: number }) {
           <circle cx="-118" cy="-112" r="6" fill="#ffdf6b" />
           <path d="M-150 -96 l10 8 l6 -8 l6 8 l6 -8" stroke="#fff" strokeWidth="3" fill="none" />
         </g>
-        {working && <Burst x={760} y={570} color="#fff2c0" kind="spark" n={6} />}
+        {working && shot === 'bolt' && <g className="shot bolt"><circle cx={560} cy={500} r={30} fill="#8fd3ff" opacity={0.35} /><circle cx={560} cy={500} r={20} fill="#8fd3ff" /><circle cx={560} cy={500} r={10} fill="#fff" /></g>}
+        {working && shot === 'arrow' && <g className="shot arrow"><path d="M520 540 h70 M590 540 l-12 -6 M590 540 l-12 6 M520 540 l-8 -6 M520 540 l-8 6" stroke="#5b3a1e" strokeWidth={4} fill="none" strokeLinecap="round" /></g>}
+        {working && shot === 'holy' && <g className="shot bolt holy"><circle cx={560} cy={500} r={34} fill="#ffe27a" opacity={0.3} />{[0, 45, 90, 135].map((a) => <path key={a} d="M560 474 v52" stroke="#ffe27a" strokeWidth={4} strokeLinecap="round" transform={`rotate(${a} 560 500)`} />)}<circle cx={560} cy={500} r={18} fill="#ffd54a" /><circle cx={560} cy={500} r={9} fill="#fffbe6" /></g>}
+        {working && shot === 'holy' && <Burst x={760} y={570} color="#ffe27a" kind="bubble" n={6} />}
+        {working && <Burst x={760} y={570} color={shot === 'bolt' ? '#8fd3ff' : shot === 'holy' ? '#ffd54a' : '#fff2c0'} kind="spark" n={6} />}
         <Bush x={60} y={705} r={70} c="#26472a" />
       </g>
     </>
@@ -698,9 +740,12 @@ export interface SceneProps {
   tier?: number;
   /** Quantas galinhas desenhar na fazenda. */
   hens?: number;
+  /** Roupa e classe do herói (na caçada, a da especialização em uso). */
+  outfit?: Outfit;
 }
 
-export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0 }: SceneProps) {
+export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outfit = 'guerreiro' }: SceneProps) {
+  const ranged = scene === 'cacada' && (outfit === 'mago' || outfit === 'arqueiro' || outfit === 'clerigo');
   const ref = useRef<HTMLDivElement>(null);
 
   // parallax leve: mouse no PC; no celular, só o toque.
@@ -730,7 +775,7 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0 }: Sc
       case 'forja': return <Forja working={working} />;
       case 'cozinha': return <Cozinha working={working} />;
       case 'alquimia': return <Alquimia working={working} />;
-      case 'cacada': return <Cacada working={working} tier={tier} />;
+      case 'cacada': return <Cacada working={working} tier={tier} shot={outfit === 'mago' ? 'bolt' : outfit === 'arqueiro' ? 'arrow' : outfit === 'clerigo' ? 'holy' : null} />;
       case 'fazenda': return <Fazenda hens={hens} />;
       case 'vila': return <VilaBack />;
       default: return <Pericia which={scene} working={working} />;
@@ -764,7 +809,7 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0 }: Sc
         <g className="layer l4">
           {scene !== 'fazenda' && (swimming
             ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} /></g>
-            : <Hero tool={tool} working={working} anim={anim} x={HERO_X[scene] ?? 640} />)}
+            : <Hero tool={tool} working={working} anim={anim} outfit={outfit} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
           {scene === 'vila' && <VilaFront />}
           {MOTES.map((m, i) => (
             <circle key={i} className="mote" cx={m.x} cy={m.y} r={2.5} style={{ animationDuration: `${m.d}s`, animationDelay: `${m.delay}s` }} />

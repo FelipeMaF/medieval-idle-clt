@@ -15,8 +15,8 @@ function withTools(t: number, seed: number) {
 }
 
 describe('xp', () => {
-  it('nível 1 com 0 XP e teto 100', () => {
-    expect(levelFromXp(0)).toBe(1);
+  it('nível 0 com 0 XP e teto 100', () => {
+    expect(levelFromXp(0)).toBe(0);
     expect(levelFromXp(totalXpForLevel(100) * 2)).toBe(100);
     expect(levelFromXp(totalXpForLevel(37))).toBe(37);
     expect(levelFromXp(totalXpForLevel(37) - 1)).toBe(36);
@@ -31,7 +31,7 @@ describe('coleta', () => {
     expect(r.actions).toBe(10); // 3 s por ação no nível 1
     expect(s.inventory.ore_t1).toBe(10);
     expect(s.xp.mineracao).toBe(100);
-    expect(r.levelUps[0]).toMatchObject({ skill: 'mineracao', from: 1 });
+    expect(r.levelUps[0]).toMatchObject({ skill: 'mineracao', from: 0 });
   });
 
   it('guarda o progresso parcial entre atualizações', () => {
@@ -50,7 +50,7 @@ describe('coleta', () => {
   it('fica mais rápida com o nível', () => {
     const a = ACTION_BY_ID.mineracao_ore_t1;
     expect(gatherDurationMs(a, 51)).toBeLessThan(gatherDurationMs(a, 1));
-    expect(gatherDurationMs(a, 100)).toBe(Math.round(a.baseMs * (1 - 0.005 * 99)));
+    expect(gatherDurationMs(a, 100)).toBe(Math.round(a.baseMs * 0.5));
   });
 });
 
@@ -119,9 +119,9 @@ describe('mercado e comandos', () => {
 
   it('nível total soma tudo', () => {
     const s = withTools(T0, 1);
-    expect(totalLevel(s)).toBe(18);
+    expect(totalLevel(s)).toBe(0);
     s.xp.pesca = totalXpForLevel(10);
     expect(skillLevel(s, 'pesca')).toBe(10);
-    expect(totalLevel(s)).toBe(27);
+    expect(totalLevel(s)).toBe(10);
   });
 });

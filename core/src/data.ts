@@ -241,7 +241,7 @@ export const MAX_DEFENSE = 75;
 
 for (let t = 1; t <= 5; t++) {
   const i = t - 1;
-  const lvl = [1, 15, 30, 50, 70][i];
+  const lvl = [0, 15, 30, 50, 70][i];
   for (const slot of ARMOR_SLOTS) {
     const st = ARMOR_STATS[slot];
     item({ id: `${slot}_t${t}`, name: `${SLOT_NAMES[slot].name} ${MATERIAL[i]}`, docsName: `${SLOT_NAMES[slot].docs}@${t}.0`, tier: t, kind: 'equipamento',
@@ -271,7 +271,7 @@ export interface GatherAction {
   extra?: Record<string, number>;
 }
 
-const TIER_LEVEL = [1, 15, 30, 50, 70];
+const TIER_LEVEL = [0, 15, 30, 50, 70];
 const GATHER_XP = [10, 25, 55, 110, 200];
 const GATHER_MS = [3000, 3500, 4000, 4500, 5000];
 
@@ -537,7 +537,7 @@ const TRAIN_NAMES: Record<PericiaId, string[]> = {
   malabarismo: ['Equilibrar na trave', 'Andar na corda bamba', 'Saltar entre pilares'],
   sobrevivencia: ['Acampar no bosque', 'Achar água no deserto', 'Resistir a uma nevasca'],
 };
-const TRAIN_LEVEL = [1, 20, 40];
+const TRAIN_LEVEL = [0, 20, 40];
 const TRAIN_XP = [100, 280, 650];
 /** Treinos extras dentro de cada tier de perícia. */
 const TRAIN_EXTRA: Record<PericiaId, string[][]> = {

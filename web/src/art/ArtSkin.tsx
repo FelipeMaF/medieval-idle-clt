@@ -94,11 +94,19 @@ export function ArtSkin(p: SkinProps) {
 
       <LevelToast {...p} />
       {p.snap.awayReport && <AwayModal report={p.snap.awayReport} onClose={p.dismissReport} />}
+      {!p.snap.awayReport && <WelcomeModal {...p} setNote={setNote} />}
     </div>
   );
 }
 
 type SceneChoice = Omit<SceneProps, 'working'>;
+/** Na caçada, roupa e arma da especialização em uso. */
+const HUNT_LOOK: Record<SpecId, SceneChoice> = {
+  guerreiro: { scene: 'cacada', tool: 'sword', anim: 'swing', outfit: 'guerreiro' },
+  mago: { scene: 'cacada', tool: 'staff', anim: 'cast', outfit: 'mago' },
+  arqueiro: { scene: 'cacada', tool: 'bow', anim: 'shoot', outfit: 'arqueiro' },
+  clerigo: { scene: 'cacada', tool: 'holystaff', anim: 'cast', outfit: 'clerigo' },
+};
 const GATHER_SCENE: Record<GatherSkillId, SceneChoice> = {
   mineracao: { scene: 'mina', tool: 'pickaxe', anim: 'swing' },
   corte: { scene: 'bosque', tool: 'axe', anim: 'swing' },
@@ -126,12 +134,12 @@ function sceneFor(p: SkinProps): SceneChoice {
   const a = state.activity;
   if (a?.kind === 'gather') return GATHER_SCENE[a.actionId.split('_')[0] as GatherSkillId] ?? VILA;
   if (a?.kind === 'craft') return CRAFT_SCENE[RECIPE_BY_ID[a.recipeId]?.skill as CraftSkillId] ?? VILA;
-  if (a?.kind === 'hunt') return { scene: 'cacada', tool: 'sword', anim: 'swing', tier: ZONE_BY_ID[a.zoneId]?.tier ?? 1 };
+  if (a?.kind === 'hunt') return { ...HUNT_LOOK[a.spec], tier: ZONE_BY_ID[a.zoneId]?.tier ?? 1 };
   if (a?.kind === 'train') return PERICIA_SCENE[TRAIN_BY_ID[a.actionId]?.skill as PericiaId] ?? VILA;
   const pg = p.page;
   if (pg.name === 'habilidades') return GATHER_SCENE[pg.skill];
   if (pg.name === 'producao') return CRAFT_SCENE[pg.skill];
-  if (pg.name === 'cacada') return { scene: 'cacada', tool: 'sword', anim: 'swing', tier: 1 };
+  if (pg.name === 'cacada') return { ...HUNT_LOOK[pg.spec], tier: 1 };
   if (pg.name === 'pericias') return PERICIA_SCENE[pg.skill];
   if (pg.name === 'fazenda') return { scene: 'fazenda', tool: null, anim: 'hold', hens: state.farm?.galinheiro?.animals ?? 0 };
   return VILA;
@@ -675,6 +683,43 @@ function LevelToast(p: SkinProps) {
   }, [ev]);
   if (!ev || shown !== ev.id) return null;
   return <div className="art-toast">{SKILLS[ev.skill].icon} {SKILLS[ev.skill].name} subiu para o nível {ev.level}!</div>;
+}
+
+const WELCOME_KEY = 'codex.welcome';
+
+/** Boas-vindas num jogo novo: sugere seguir as missões. Some ao fechar e não volta. */
+function WelcomeModal(p: SkinProps & NoteProps) {
+  const { state } = p.snap;
+  const [open, setOpen] = useState(() => {
+    try { return !localStorage.getItem(WELCOME_KEY) && state.quests.main === 0; } catch { return false; }
+  });
+  if (!open) return null;
+  const first = questsView(state).main;
+  const close = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* sem armazenamento: só fecha */ } setOpen(false); };
+  const start = () => {
+    if (first) {
+      const g = questGo(state, first.q.goal);
+      p.setPage(g.page);
+      if (g.cmd) p.dispatch(g.cmd);
+      p.setNote(g.note ?? null);
+    }
+    close();
+  };
+  return (
+    <div className="art-modal-bg">
+      <div className="art-modal welcome">
+        <h2>Bem-vindo, aventureiro!</h2>
+        <p>Seu herói começa sem nada: sem ferramentas, sem armadura e sem prata. Tudo vem do que você coleta, produz e caça.</p>
+        <p>O melhor jeito de aprender é seguir as <b>📜 Missões</b>. A missão principal mostra o próximo passo, e o botão <b>Ir</b> leva você até a tela certa e já começa a ação.</p>
+        {first && <div className="art-quest welcome-q"><b>Primeira missão: {first.q.title}</b><div className="muted small">{first.q.hint}</div></div>}
+        <div className="row welcome-btns">
+          <button className="art-btn" onClick={start}>Começar a primeira missão</button>
+          <button className="art-btn ghost" onClick={() => { p.setPage({ name: 'missoes' }); close(); }}>Ver as missões</button>
+        </div>
+        <p className="muted small">O jogo continua rodando mesmo com a aba fechada, por até 8 h.</p>
+      </div>
+    </div>
+  );
 }
 
 function AwayModal({ report, onClose }: { report: Report; onClose: () => void }) {

@@ -30,9 +30,16 @@ export interface Prefs {
 const PREFS_KEY = 'codex.prefs';
 const SKIN_KEY = 'codex.skin';
 
+/** Padrões: nada do disfarce ligado sozinho; a pessoa decide em Configurações (pedido do Felipe, 13/12). */
+const DEFAULT_PREFS: Prefs = { alwaysDocs: false, hideOnLeave: false, villageScene: DEMO };
+
 export function loadPrefs(): Prefs {
-  try { return { alwaysDocs: false, hideOnLeave: true, villageScene: DEMO, ...JSON.parse(local.getItem(PREFS_KEY) ?? '{}') }; }
-  catch { return { alwaysDocs: false, hideOnLeave: true, villageScene: DEMO }; }
+  try {
+    const saved = JSON.parse(local.getItem(PREFS_KEY) ?? '{}');
+    // Preferências salvas antes de 13/12 traziam "trocar ao sair" ligado por padrão: volta a desligado uma vez.
+    if (saved.v !== 2) delete saved.hideOnLeave;
+    return { ...DEFAULT_PREFS, ...saved };
+  } catch { return { ...DEFAULT_PREFS }; }
 }
 
 const FAVICON = {
@@ -132,7 +139,7 @@ export function useDisguise() {
     return next;
   }), []);
 
-  const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); local.setItem(PREFS_KEY, JSON.stringify(p)); }, []);
+  const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); local.setItem(PREFS_KEY, JSON.stringify({ ...p, v: 2 })); }, []);
 
   useEffect(() => applyChrome(skin, page), [skin, page]);
 
@@ -162,7 +169,7 @@ export function useDisguise() {
 
   // Ao ir para segundo plano, já vira docs (a foto da tela de apps recentes sai como documentação).
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden' && prefs.hideOnLeave) { setSkin('docs'); setChosen(true); } };
+    const onHide = () => { if (document.visibilityState === 'hidden' && prefs.hideOnLeave && !MOBILE) { setSkin('docs'); setChosen(true); } };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [prefs.hideOnLeave, setSkin]);

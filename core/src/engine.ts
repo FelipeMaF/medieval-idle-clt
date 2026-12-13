@@ -14,21 +14,22 @@ export const XP_CURVE = 20;
 
 export function xpToNext(level: number): number {
   // 13/12: metade do XP de antes (40 → 20) para o protótipo andar mais rápido; os tempos de ação não mudaram.
-  return Math.round(XP_CURVE * Math.pow(level, 1.75));
+  // Tudo começa no nível 0; do 0 ao 1 custa o mesmo que do 1 ao 2.
+  return Math.round(XP_CURVE * Math.pow(Math.max(1, level), 1.75));
 }
 
 const XP_TABLE: number[] = (() => {
-  const t = [0, 0]; // t[L] = XP total para estar no nível L
-  for (let l = 1; l < MAX_LEVEL; l++) t.push(t[l] + xpToNext(l));
+  const t = [0]; // t[L] = XP total para estar no nível L
+  for (let l = 0; l < MAX_LEVEL; l++) t.push(t[l] + xpToNext(l));
   return t;
 })();
 
 export function totalXpForLevel(level: number): number {
-  return XP_TABLE[Math.min(Math.max(level, 1), MAX_LEVEL)];
+  return XP_TABLE[Math.min(Math.max(level, 0), MAX_LEVEL)];
 }
 
 export function levelFromXp(xp: number): number {
-  let lo = 1, hi = MAX_LEVEL;
+  let lo = 0, hi = MAX_LEVEL;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     if (XP_TABLE[mid] <= xp) lo = mid; else hi = mid - 1;
@@ -58,6 +59,8 @@ export type StopReason = 'hp' | 'ingredientes' | 'ferramenta' | 'concluido' | 's
 
 export interface GameState {
   version: 1;
+  /** Save já no esquema com nível 0 (13/12). Saves antigos ganham o XP do nível 1 para não perder nível. */
+  lvl0?: boolean;
   createdAt: number;
   /** Momento até onde o estado já foi calculado. */
   lastUpdate: number;
@@ -91,7 +94,7 @@ export interface GameState {
 export interface FarmState { animals: number; progressMs: number; hungry: boolean }
 
 export function newGame(now: number, seed = (now ^ 0x9e3779b9) >>> 0): GameState {
-  const s = { version: 1, createdAt: now, lastUpdate: now, rng: seed >>> 0, silver: 0, inventory: {}, activity: null } as unknown as GameState;
+  const s = { version: 1, lvl0: true, createdAt: now, lastUpdate: now, rng: seed >>> 0, silver: 0, inventory: {}, activity: null } as unknown as GameState;
   return normalize(s);
 }
 
@@ -99,6 +102,10 @@ export function newGame(now: number, seed = (now ^ 0x9e3779b9) >>> 0): GameState
 export function normalize(s: GameState): GameState {
   s.xp ??= {} as Record<SkillId, number>;
   for (const id of Object.keys(SKILLS) as SkillId[]) s.xp[id] ??= 0;
+  if (!s.lvl0) {
+    for (const id of Object.keys(SKILLS) as SkillId[]) if (s.xp[id] > 0) s.xp[id] += xpToNext(0);
+    s.lvl0 = true;
+  }
   s.slots ??= { food: null, potion: null };
   s.autoPotionPct ??= DEFAULT_AUTO_POTION_PCT;
   s.buff ??= null;

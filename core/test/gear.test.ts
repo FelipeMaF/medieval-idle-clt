@@ -9,7 +9,7 @@ describe('equipamentos', () => {
   it('começa sem nada e coleta T1 à mão, com o dobro do tempo', () => {
     const s = newGame(T0, 1);
     expect(s.gear.ferramenta_mineracao).toBeUndefined();
-    expect(maxHp(s)).toBe(105);
+    expect(maxHp(s)).toBe(100);
     const hand = gatherWithToolMs(s, ACTION_BY_ID.corte_wood_t1);
     expect(hand).toBe(ACTION_BY_ID.corte_wood_t1.baseMs * 2);
     applyCommand(s, { type: 'gather', actionId: 'corte_wood_t1' });
@@ -38,7 +38,7 @@ describe('equipamentos', () => {
     expect(s.inventory.leather_t1).toBeUndefined();
     applyCommand(s, { type: 'equip', itemId: 'peitoral_t1' });
     expect(s.inventory.peitoral_t1).toBeUndefined();
-    expect(maxHp(s)).toBe(125);
+    expect(maxHp(s)).toBe(120);
     expect(armorDefense(s)).toBe(4);
     applyCommand(s, { type: 'unequip', slot: 'peitoral' });
     expect(s.inventory.peitoral_t1).toBe(1);

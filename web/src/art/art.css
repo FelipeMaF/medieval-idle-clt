@@ -325,3 +325,28 @@
 .art-act-quest.done .qnum { color: #7fd36b; font-weight: 600; }
 .art-act-quest:hover .qname { text-decoration: underline; }
 @media (max-width: 640px) { .art-act-quest { grid-template-columns: minmax(0, 1fr) auto; } .art-act-quest .tag { display: none; } .art-act-quest .bar { grid-column: 1 / -1; grid-row: 2; } }
+
+/* boas-vindas */
+.art-modal.welcome { max-width: 480px; }
+.art-modal.welcome h2 { margin-top: 0; color: var(--gold); }
+.art-quest.welcome-q { display: block; text-align: left; margin: 12px 0; padding: 10px 12px; }
+.art-quest.welcome-q .muted { margin-top: 4px; }
+.welcome-btns { gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
+
+/* classes na caçada: magia, flecha, golpe sagrado */
+.scene .hero.anim-cast .arm { transform: rotate(-70deg); }
+.scene .hero.anim-cast .tool { transform: rotate(70deg); }
+.scene .hero.working.anim-cast .arm { animation: cast 1s ease-in-out infinite; }
+@keyframes cast { 0%, 100% { transform: rotate(-70deg); } 35% { transform: rotate(-115deg); } 45% { transform: rotate(-60deg); } 60% { transform: rotate(-66deg); } }
+.scene .hero .orb { animation: orb 1s ease-in-out infinite; }
+@keyframes orb-holy { 0%, 100% { opacity: .75; } 40% { opacity: 1; filter: drop-shadow(0 0 6px #ffd54a) brightness(1.4); } }
+.scene .hero .orb.holy { animation-name: orb-holy; }
+@keyframes orb { 0%, 100% { opacity: .7; } 40% { opacity: 1; filter: brightness(1.6); } }
+.scene .hero.anim-shoot .arm { transform: rotate(-80deg); }
+.scene .hero.anim-shoot .tool { transform: rotate(80deg); }
+.scene .hero.working.anim-shoot .tool { animation: bow 1s ease-in-out infinite; }
+@keyframes bow { 0%, 30%, 100% { transform: rotate(80deg); } 42% { transform: rotate(80deg) scaleX(.85); } 48% { transform: rotate(82deg) translateX(-3px); } }
+.scene .shot { opacity: 0; animation: shot 1s linear infinite; }
+.scene .shot.bolt { --dx: 200px; --dy: 80px; }
+.scene .shot.arrow { --dx: 200px; --dy: 30px; }
+@keyframes shot { 0%, 44% { opacity: 0; transform: translate(0, 0); } 45% { opacity: 1; transform: translate(0, 0); } 55% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 56%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }

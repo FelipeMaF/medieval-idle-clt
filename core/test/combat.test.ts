@@ -22,8 +22,8 @@ describe('HP na caçada', () => {
   it('herói muito mais forte não perde HP', () => {
     const z = ZONE_BY_ID.zona_t1;
     expect(damagePerKill(z, 21)).toBe(0);
-    expect(damagePerKill(z, 1)).toBe(z.damage);
-    expect(damagePerKill(z, 1, 50)).toBe(z.damage / 2);
+    expect(damagePerKill(z, 0)).toBe(z.damage);
+    expect(damagePerKill(z, 0, 50)).toBe(z.damage / 2);
     const s = newGame(T0, 3);
     s.xp.guerreiro = totalXpForLevel(30);
     s.hp = maxHp(s);
@@ -126,7 +126,8 @@ describe('saves antigos', () => {
     const old = { version: 1, createdAt: T0, lastUpdate: T0, rng: 1, silver: 0, xp: { mineracao: 0 }, inventory: {},
       activity: { kind: 'gather', actionId: 'mineracao_t1', progressMs: 0 } } as unknown as GameState;
     normalize(old);
-    expect(old.hp).toBe(105);
+    expect(old.hp).toBe(100);
+    expect(old.lvl0).toBe(true);
     expect(old.xp.culinaria).toBe(0);
     expect(old.activity).toBeNull(); // id antigo de ação
     expect(old.autoPotionPct).toBe(40);

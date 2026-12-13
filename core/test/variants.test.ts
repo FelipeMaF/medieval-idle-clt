@@ -6,14 +6,14 @@ const T0 = Date.UTC(2026, 0, 1);
 describe('opções dentro do tier', () => {
   it('cada linha de coleta tem 3 variantes por tier com XP crescente entre o base e o próximo tier', () => {
     const fish = GATHER_ACTIONS.filter((a) => a.skill === 'pesca').sort((a, b) => a.levelReq - b.levelReq);
-    expect(fish.map((a) => a.levelReq).slice(0, 5)).toEqual([1, 3, 6, 10, 15]);
+    expect(fish.map((a) => a.levelReq).slice(0, 5)).toEqual([0, 3, 6, 10, 15]);
     for (let i = 1; i < fish.length; i++) expect(fish[i].xp).toBeGreaterThan(fish[i - 1].xp);
     expect(groupOf('fish_t1_2')).toBe('fish_t1');
   });
   it('produção, caçada e perícias também ganharam opções intermediárias', () => {
     expect(RECIPES.filter((r) => r.skill === 'serraria' && r.tier === 1).length).toBe(4);
-    expect(HUNT_ZONES.filter((z) => z.tier === 1).map((z) => z.recommendedLevel)).toEqual([1, 3, 6, 10]);
-    expect(TRAIN_ACTIONS.filter((t) => t.skill === 'nadar').map((t) => t.levelReq)).toEqual([1, 7, 13, 20, 27, 33, 40, 50, 60]);
+    expect(HUNT_ZONES.filter((z) => z.tier === 1).map((z) => z.recommendedLevel)).toEqual([0, 3, 6, 10]);
+    expect(TRAIN_ACTIONS.filter((t) => t.skill === 'nadar').map((t) => t.levelReq)).toEqual([0, 7, 13, 20, 27, 33, 40, 50, 60]);
     for (const r of RECIPES) for (const id of Object.keys(r.inputs)) expect(ITEMS[id], `${r.id} ${id}`).toBeTruthy();
   });
   it('cada zona T1 dá um couro e cada couro vira peças diferentes', () => {
@@ -41,5 +41,18 @@ describe('opções dentro do tier', () => {
     step(s, T0, { type: 'gather', actionId: 'pesca_fish_t1_2' });
     step(s, T0 + 120_000, { type: 'stop' });
     expect(questProgress(s, currentMainQuest(s)!)).toBeGreaterThan(0);
+  });
+});
+
+describe('nível 0', () => {
+  it('jogo novo começa no 0 e save antigo não perde nível', async () => {
+    const { normalize, skillLevel, totalLevel, totalXpForLevel } = await import('../src/index.ts');
+    expect(totalLevel(newGame(T0))).toBe(0);
+    // save antigo: 500 XP era nível 5 na tabela que começava no 1 (0, 20, 87, 226, 452…)
+    const old = { version: 1, createdAt: T0, lastUpdate: T0, rng: 1, silver: 0, xp: { mineracao: 500, corte: 0 }, inventory: {}, activity: null } as never;
+    normalize(old);
+    expect(skillLevel(old, 'mineracao')).toBe(5);
+    expect(skillLevel(old, 'corte')).toBe(0);
+    expect(totalXpForLevel(1)).toBe(20);
   });
 });
