@@ -1,0 +1,9 @@
+{
+  "name": "Codex Docs",
+  "short_name": "Codex",
+  "start_url": "/docs/visao-geral",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

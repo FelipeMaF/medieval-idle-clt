@@ -1,0 +1,13 @@
+{
+  "name": "@codex/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": { "@codex/core": "*", "tsx": "^4.20.0" },
+  "devDependencies": { "@types/node": "^24.0.0", "vitest": "^4.0.0" }
+}

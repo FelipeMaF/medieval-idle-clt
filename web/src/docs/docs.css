@@ -1,0 +1,62 @@
+/* Base comum e modo docs: sóbrio, sem animação, sem cor saturada. */
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+html[data-skin="docs"] body, html:not([data-skin]) body { background: #fff; }
+html[data-skin="art"] body { background: #120d08; }
+.muted { color: #6b7280; }
+.small { font-size: 13px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.check { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+@media (max-width: 640px) { .hide-sm { display: none; } }
+
+.docs { color: #1f2328; background: #fff; min-height: 100%; font-size: 15px; line-height: 1.6; }
+.docs a { color: #0b57d0; text-decoration: none; }
+.docs a:hover { text-decoration: underline; }
+.docs code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+.docs pre { background: #f6f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; overflow-x: auto; }
+.docs pre code { background: none; padding: 0; }
+.docs h1 { font-size: 26px; margin: 8px 0 4px; font-weight: 600; }
+.docs h2 { font-size: 19px; margin: 28px 0 8px; font-weight: 600; border-bottom: 1px solid #eaecef; padding-bottom: 4px; }
+.docs-lead { color: #4b5563; margin-top: 0; }
+
+.docs-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 18px; padding: 0 20px; height: 52px; border-bottom: 1px solid #e5e7eb; background: #fff; }
+.docs-brand { font-weight: 600; margin-right: auto; }
+.docs-top-meta { color: #4b5563; font-size: 14px; }
+.docs-version { font-size: 13px; color: #6b7280 !important; }
+
+.docs-body { display: flex; max-width: 1200px; margin: 0 auto; }
+.docs-nav { width: 240px; flex-shrink: 0; padding: 20px 16px; border-right: 1px solid #f0f0f0; position: sticky; top: 52px; height: calc(100vh - 52px); overflow-y: auto; }
+.docs-nav ul { list-style: none; margin: 0 0 16px; padding: 0; }
+.docs-nav li a, .docs-nav-mobile li a { display: block; padding: 4px 8px; border-radius: 4px; color: #374151; font-size: 14px; }
+.docs-nav li a.active, .docs-nav-mobile li a.active { background: #eef2ff; color: #1e3a8a; }
+.docs-nav-mobile ul { list-style: none; padding: 0; }
+.docs-nav-title { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin: 4px 8px 6px; }
+.docs-main { flex: 1; min-width: 0; padding: 20px 32px 40px; }
+.docs-nav-mobile { display: none; }
+.docs-status { font-size: 14px; padding: 8px 12px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 12px; }
+.docs-note { font-size: 14px; padding: 8px 12px; border-left: 3px solid #9ca3af; background: #f9fafb; margin: 8px 0; }
+.docs-note.warn { border-left-color: #b45309; }
+.docs-table-wrap { overflow-x: auto; }
+.docs table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.docs th, .docs td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #eaecef; white-space: nowrap; }
+.docs th { font-weight: 600; background: #f9fafb; }
+.docs-footer { margin-top: 40px; font-size: 12px; color: #9ca3af; }
+
+@media (max-width: 800px) {
+  .docs-nav { display: none; }
+  .docs-nav-mobile { display: block; margin-bottom: 12px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 10px; }
+  .docs-main { padding: 14px 16px 32px; }
+  .docs-top { padding: 0 14px; gap: 12px; }
+}
+
+/* Tela de entrada (neutra, com cara de portal) */
+.login { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.login-box { width: 100%; max-width: 360px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 24px; }
+.login-box label { display: block; font-size: 14px; margin: 12px 0; }
+.login-box input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px; }
+.login-box button { padding: 8px 16px; border-radius: 6px; border: 1px solid #0b57d0; background: #0b57d0; color: #fff; font-size: 14px; cursor: pointer; }
+.login-box button.secondary { background: #fff; color: #0b57d0; }
+.login-box .error { color: #b91c1c; font-size: 14px; }
+.docs select { font: inherit; font-size: 14px; padding: 2px 4px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #1f2328; }
+.docs-brand { white-space: nowrap; }
