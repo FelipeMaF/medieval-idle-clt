@@ -25,13 +25,15 @@ export interface Prefs {
   hideOnLeave: boolean;
   /** Teste de estilo: cena 2D animada da vila no topo do modo jogo. */
   villageScene: boolean;
+  /** Tema escuro no modo docs (e nas telas com visual de docs: escolha do modo e entrada). */
+  docsDark: boolean;
 }
 
 const PREFS_KEY = 'codex.prefs';
 const SKIN_KEY = 'codex.skin';
 
 /** Padrões: nada do disfarce ligado sozinho; a pessoa decide em Configurações (pedido do Felipe, 13/12). */
-const DEFAULT_PREFS: Prefs = { alwaysDocs: false, hideOnLeave: false, villageScene: DEMO };
+const DEFAULT_PREFS: Prefs = { alwaysDocs: false, hideOnLeave: false, villageScene: DEMO, docsDark: false };
 
 export function loadPrefs(): Prefs {
   try {
@@ -142,6 +144,7 @@ export function useDisguise() {
   const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); local.setItem(PREFS_KEY, JSON.stringify({ ...p, v: 2 })); }, []);
 
   useEffect(() => applyChrome(skin, page), [skin, page]);
+  useEffect(() => { document.documentElement.dataset.docsTheme = prefs.docsDark ? 'dark' : 'light'; }, [prefs.docsDark]);
 
   // Esc duas vezes (em até 400 ms) troca nos dois sentidos.
   useEffect(() => {

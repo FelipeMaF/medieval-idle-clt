@@ -57,6 +57,8 @@ export function DocsSkin(p: SkinProps) {
         <span className="docs-top-meta hide-sm">Build total: {num(totalLevel(state))}</span>
         <span className="docs-top-meta hide-sm">Cota: {staminaInfo(state).value}/{staminaInfo(state).max}</span>
         <span className="docs-top-meta hide-sm">Memória: {num(hpInfo(state).hp)}/{num(hpInfo(state).max)} MB</span>
+        <button type="button" className="docs-theme" title={p.prefs.docsDark ? 'Tema claro' : 'Tema escuro'} aria-label={p.prefs.docsDark ? 'Usar tema claro' : 'Usar tema escuro'}
+          onClick={() => p.setPrefs({ ...p.prefs, docsDark: !p.prefs.docsDark })}>{p.prefs.docsDark ? '☀' : '☾'}</button>
         <a href="#" className="docs-version" onClick={(e) => { e.preventDefault(); p.toggleSkin(); }}>Versão 2.4</a>
       </header>
       <div className="docs-body">
@@ -441,6 +443,7 @@ function ConfigPage(p: SkinProps) {
     <article>
       <h1>Configuração</h1>
       <label className="check"><input type="checkbox" checked={p.prefs.alwaysDocs} onChange={(e) => p.setPrefs({ ...p.prefs, alwaysDocs: e.target.checked })} /> Abrir sempre nesta visualização</label>
+      <label className="check"><input type="checkbox" checked={p.prefs.docsDark} onChange={(e) => p.setPrefs({ ...p.prefs, docsDark: e.target.checked })} /> Tema escuro</label>
       <label className="check"><input type="checkbox" checked={p.prefs.hideOnLeave} onChange={(e) => p.setPrefs({ ...p.prefs, hideOnLeave: e.target.checked })} /> Restaurar esta visualização ao sair</label>
       <p>Sessão: {s.kind === 'online' ? <code>{s.username}</code> : s.kind === 'cloud' ? <code>{s.auth.email}</code> : 'local'}.{' '}
         <Exec label={s.kind === 'guest' && CLOUD ? 'Autenticar' : 'Encerrar sessão'} onClick={p.logout} /></p>
