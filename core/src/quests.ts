@@ -25,7 +25,7 @@ export const MAIN_QUESTS: QuestDef[] = [
   { id: 'm08', title: 'O primeiro prato', hint: 'Na Culinária, asse Sardinhas.', goal: { kind: 'obter', item: 'grilled_t1', qty: 5 }, reward: { silver: 40 } },
   { id: 'm09', title: 'Lobos no bosque', hint: 'Cace no Bosque dos Lobos. Leve a Sardinha assada no slot de comida.', goal: { kind: 'matar', zone: 'zona_t1', qty: 15 }, reward: { silver: 50, items: { grilled_t1: 3 } } },
   { id: 'm10', title: 'Curtir o couro', hint: 'Refine Couro leve na Forja. O Lobo e o Lobo cinzento deixam esse couro.', goal: { kind: 'obter', item: 'leather_t1', qty: 5 }, reward: { silver: 40 } },
-  { id: 'm11', title: 'Proteção', hint: 'Forje e equipe um Peitoral de couro.', goal: { kind: 'equipar', slot: 'peitoral', minTier: 1 }, reward: { silver: 60 } },
+  { id: 'm11', title: 'Proteção', hint: 'Na Forja, faça o peitoral do conjunto da sua classe (Guerreiro, Mago, Arqueiro ou Clérigo) e equipe. Cada peça do conjunto dá bônus de dano à classe dele.', goal: { kind: 'equipar', slot: 'peitoral', minTier: 1 }, reward: { silver: 60 } },
   { id: 'm12', title: 'Ervas do campo', hint: 'Agricultura no nível 5 colhe Erva-cura.', goal: { kind: 'obter', item: 'herb_t1', qty: 10 }, reward: { silver: 50 } },
   { id: 'm13', title: 'Agricultor', hint: 'Agricultura no nível 10 abre a Alquimia.', goal: { kind: 'nivel', skill: 'agricultura', level: 10 }, reward: { silver: 80 } },
   { id: 'm14', title: 'Primeira poção', hint: 'Na Alquimia, faça Poções de vida menor e coloque no slot de poção.', goal: { kind: 'obter', item: 'potion_t1', qty: 3 }, reward: { silver: 60 } },

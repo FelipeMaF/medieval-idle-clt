@@ -1,7 +1,7 @@
 import type { Page } from './disguise.ts';
 import {
   groupOf, groupCount, groupMembers, GROUP_NOUN, ACTION_BY_ID, BAG_CAPACITY, BASIC_WEAPON, GATHER_ACTIONS, HUNT_ZONES, ITEMS, RECIPES, RECIPE_BY_ID, ZONE_BY_ID, activityDurationMs,
-  SKILLS, bagCount, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
+  SKILLS, CLASS_SET_BONUS_PCT, bagCount, classSetBonus, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
   FARM_BUILDINGS, canBuild, TRAIN_ACTIONS, TRAIN_BY_ID, STAMINA_MAX, STAMINA_REGEN_FULL_MS, DUNGEONS, dungeonOdds, type PericiaId, SPECS, type Command, type Goal, type Recipe,
   type CraftSkillId, type GameState, type GatherSkillId, type SkillId, type SpecId,
 } from '@codex/core';
@@ -45,7 +45,7 @@ export function huntRows(s: GameState, spec: SpecId) {
   const lvl = skillLevel(s, spec);
   return HUNT_ZONES.map((z) => ({
     def: z,
-    durationMs: killDurationMs(z, lvl),
+    durationMs: killDurationMs(z, lvl, classSetBonus(s, spec)),
     underLevel: lvl < z.recommendedLevel,
     damage: damagePerKill(z, lvl, totalDefense(s)),
     active: s.activity?.kind === 'hunt' && s.activity.zoneId === z.id && s.activity.spec === spec,
@@ -113,6 +113,8 @@ export function gearView(s: GameState) {
     owned,
     maxHp: maxHp(s),
     defense: armorDefense(s),
+    /** Bônus de dano por classe vindo dos conjuntos vestidos. */
+    setBonus: SPECS.map((spec) => ({ spec, pct: classSetBonus(s, spec) })).filter((b) => b.pct > 0),
     totalDefense: totalDefense(s),
   };
 }
@@ -129,7 +131,9 @@ export function gearStatText(id: string, docs = false): string {
   const it = ITEMS[id];
   if (!it) return '';
   if (it.toolFor) return docs ? `driver de ${SKILLS[it.toolFor].docsName} até tier ${it.tier}` : `Coleta até T${it.tier}`;
-  return docs ? `+${it.hp} MB, -${it.defense}% consumo` : `+${it.hp} vida, −${it.defense}% dano`;
+  const bonus = String(CLASS_SET_BONUS_PCT).replace('.', ',');
+  const set = it.classSet ? (docs ? `, +${bonus}% throughput em ${SKILLS[it.classSet].docsName}` : `, +${bonus}% dano de ${SKILLS[it.classSet].name}`) : '';
+  return (docs ? `+${it.hp} MB, -${it.defense}% consumo` : `+${it.hp} vida, −${it.defense}% dano`) + set;
 }
 
 /** Missões (principal e diárias) ainda abertas que a atividade em curso faz andar. */

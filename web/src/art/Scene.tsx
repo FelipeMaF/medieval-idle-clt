@@ -121,72 +121,142 @@ function Fountain() {
   );
 }
 
-interface OutfitDef {
-  cape: string; torso: string; trim: string; belt: string; buckle: string; arm: string; armBack: string; legs: string; boots: string;
-  /** Manto comprido por cima das pernas (mago e clérigo). */
-  robe?: string;
-  head: 'none' | 'hat' | 'hood' | 'circlet';
-  headColor?: string;
-}
-/** Cada parte é uma camada separada: no futuro cada peça de equipamento troca a sua. */
-const OUTFITS: Record<Outfit, OutfitDef> = {
-  guerreiro: { cape: '#7a2a22', torso: '#8b8f96', trim: '#a9adb3', belt: '#5b3a1e', buckle: '#d9a441', arm: '#8b8f96', armBack: '#6f737a', legs: '#3a2c22', boots: '#2a1e15', head: 'none' },
-  mago: { cape: '#2c2a5e', torso: '#4b3f9e', trim: '#d9a441', belt: '#2c2a5e', buckle: '#8fd3ff', arm: '#4b3f9e', armBack: '#3a3180', legs: '#2c2a5e', boots: '#1e1a3a', robe: '#43388f', head: 'hat', headColor: '#3a3180' },
-  arqueiro: { cape: '#2f5a2c', torso: '#6b8f3e', trim: '#8a5a30', belt: '#5b3a1e', buckle: '#c9a227', arm: '#6b8f3e', armBack: '#557532', legs: '#4b3a26', boots: '#3a2a1a', head: 'hood', headColor: '#2f5a2c' },
-  clerigo: { cape: '#6fa0c8', torso: '#ece6d6', trim: '#d9a441', belt: '#b08a3a', buckle: '#f6dc7a', arm: '#ece6d6', armBack: '#d4cdbb', legs: '#cfc6b0', boots: '#8a6a3a', robe: '#e4dcc8', head: 'circlet', headColor: '#d9a441' },
-};
+/** Peça vestida: de qual conjunto (classe) e de qual tier. */
+export interface WornPiece { set: Outfit; tier: number }
+export type WornGear = Partial<Record<'capacete' | 'peitoral' | 'luvas' | 'botas', WornPiece>>;
 
-function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro', hero }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; outfit?: Outfit; hero?: HeroDef }) {
-  const o = OUTFITS[outfit];
-  const skin = hero?.look.skin ?? '#e0b48a';
-  const hairColor = hero ? hero.look.hairColor : outfit === 'mago' ? '#d8d4cc' : '#3b2516';
-  const bald = hero?.look.hair === 'careca';
-  const bearded = hero ? hero.look.beard !== 'nenhuma' && hero.look.beard !== 'porfazer' : true;
+/** Cor do metal/material por tier (T1 couro, T2 cobre, T3 ferro, T4 ouro, T5 mitril). */
+const TIER_METAL = ['#8a5a30', '#b87333', '#8b8f96', '#d9a441', '#9fd3d6'];
+const metal = (t: number) => TIER_METAL[Math.min(Math.max(t, 1), 5) - 1];
+
+/** Cores de cada conjunto. O guerreiro usa o metal do tier. */
+function setColors(p: WornPiece) {
+  switch (p.set) {
+    case 'mago': return { main: '#4b3f9e', dark: '#2c2a5e', trim: '#d9a441', cape: '#2c2a5e' };
+    case 'arqueiro': return { main: '#6b8f3e', dark: '#3f5a26', trim: '#8a5a30', cape: '#2f5a2c' };
+    case 'clerigo': return { main: '#ece6d6', dark: '#cfc6b0', trim: '#d9a441', cape: '#6fa0c8' };
+    default: return { main: metal(p.tier), dark: darkenHex(metal(p.tier), 0.25), trim: '#a9adb3', cape: '#7a2a22' };
+  }
+}
+function darkenHex(c: string, t: number) {
+  const n = parseInt(c.slice(1), 16);
+  const f = (v: number) => Math.round(v * (1 - t)).toString(16).padStart(2, '0');
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+
+/**
+ * Herói em camadas: corpo (pele + saia de palha) e, por cima, cada peça equipada
+ * (botas, peitoral, luvas, capacete) desenhada pelo conjunto e tier dela.
+ */
+function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; hero?: HeroDef; gear?: WornGear }) {
   const strike = tool ? STRIKE[tool] : undefined;
+  const skin = hero?.look.skin ?? '#e0b48a';
+  const skinDark = darkenHex(skin, 0.15);
+  const hairColor = hero ? hero.look.hairColor : '#3b2516';
+  const bald = hero?.look.hair === 'careca';
+  const bearded = hero ? hero.look.beard !== 'nenhuma' && hero.look.beard !== 'porfazer' : false;
+  const fem = hero?.sex === 'feminino';
+  const { capacete: helm, peitoral: chest, luvas: gloves, botas: boots } = gear;
+  const c = chest && setColors(chest);
+  const robe = chest && (chest.set === 'mago' || chest.set === 'clerigo');
+  const hidesHair = helm?.set === 'arqueiro';
   return (
-    <g className={`hero outfit-${outfit} ${working ? 'working' : ''} anim-${anim}${strike ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
+    <g className={`hero ${working ? 'working' : ''} anim-${anim}${strike ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
       style={strike ? { ['--a2' as string]: `${strike.arm}deg`, ['--w2' as string]: `${strike.wrist}deg` } : undefined}>
       <ellipse cx={0} cy={0} rx={55} ry={12} fill="#000" opacity={0.3} />
       <g className="hero-body">
-        <path className="cape" d="M-30 -150 Q-62 -70 -48 -6 L36 -6 Q44 -80 26 -150 Z" fill={o.cape} />
+        {c && <path className="cape" d="M-30 -150 Q-62 -70 -48 -6 L36 -6 Q44 -80 26 -150 Z" fill={c.cape} />}
+        {/* pernas: pele; botas por cima */}
         <g className="layer-legs">
-          <rect x={-22} y={-62} width={17} height={58} rx={5} fill={o.legs} />
-          <rect x={6} y={-62} width={17} height={58} rx={5} fill={o.legs} />
-          <rect x={-26} y={-12} width={24} height={12} rx={4} fill={o.boots} />
-          <rect x={4} y={-12} width={24} height={12} rx={4} fill={o.boots} />
+          {/* com peitoral, calça da cor do conjunto; sem nada, pele */}
+          <rect x={-22} y={-62} width={17} height={58} rx={5} fill={c && !robe ? darkenHex(c.main, 0.45) : skin} />
+          <rect x={6} y={-62} width={17} height={58} rx={5} fill={c && !robe ? darkenHex(c.main, 0.45) : skin} />
+          <rect x={-24} y={-8} width={20} height={8} rx={4} fill={skinDark} />
+          <rect x={4} y={-8} width={20} height={8} rx={4} fill={skinDark} />
+          {boots && <Boots p={boots} />}
         </g>
+        {/* saia de palha: o que o herói veste sem equipamento; o peitoral cobre com a barra da peça */}
+        {c && !robe ? (
+          <path className="layer-skirt" d="M-31 -80 L31 -80 L34 -48 Q0 -42 -34 -48 Z" fill={c.dark} />
+        ) : !c && <g className="layer-skirt">
+          <path d="M-31 -78 L31 -78 L36 -36 Q0 -30 -36 -36 Z" fill="#d6b25e" />
+          {[-30, -22, -14, -6, 2, 10, 18, 26].map((sx) => <path key={sx} d={`M${sx} -76 L${sx + 2} -36`} stroke="#a8843a" strokeWidth={2} />)}
+          <rect x={-32} y={-82} width={64} height={7} rx={3} fill="#a8843a" />
+        </g>}
         <g className="layer-torso">
-          {o.robe && <path d="M-30 -100 L-38 -14 Q0 -6 38 -14 L30 -100 Z" fill={o.robe} />}
-          <rect x={-30} y={-150} width={60} height={95} rx={14} fill={o.torso} />
-          <rect x={-30} y={-90} width={60} height={14} fill={o.belt} />
-          <rect x={-6} y={-90} width={12} height={14} fill={o.buckle} />
-          <path d="M-30 -140 h60 v12 h-60 Z" fill={o.trim} />
-          {outfit === 'clerigo' && <g fill="none" stroke={o.trim} strokeWidth={3}><circle cx={0} cy={-115} r={9} />{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <path key={a} d="M0 -127 v-5" transform={`rotate(${a} 0 -115)`} />)}</g>}
-          {outfit === 'arqueiro' && <path d="M-26 -146 L22 -84" stroke="#5b3a1e" strokeWidth={5} />}
-          {outfit === 'mago' && <path d="M0 -140 V-90" stroke={o.trim} strokeWidth={3} />}
+          <rect x={-30} y={-150} width={60} height={74} rx={14} fill={skin} />
+          {!chest && (fem
+            ? <path d="M-30 -132 Q0 -122 30 -132 L30 -114 Q0 -104 -30 -114 Z" fill="#d6b25e" stroke="#a8843a" strokeWidth={2} />
+            : <path d="M-14 -126 Q-6 -120 0 -126 Q6 -120 14 -126 M0 -112 v14" stroke={skinDark} strokeWidth={2} fill="none" />)}
+          {c && chest && <Chest p={chest} c={c} robe={!!robe} />}
         </g>
         {/* braço de trás */}
-        <rect x={-42} y={-142} width={16} height={62} rx={8} fill={o.armBack} />
-        {/* aljava nas costas do arqueiro */}
-        {outfit === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
+        <rect x={-42} y={-142} width={16} height={62} rx={8} fill={skinDark} />
+        {c && <rect x={-42} y={-142} width={16} height={26} rx={8} fill={c.dark} />}
+        {gloves && <rect x={-42} y={-102} width={16} height={22} rx={6} fill={darkenHex(setColors(gloves).main, 0.15)} />}
+        {chest?.set === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
         <g className="layer-head">
           <circle cx={0} cy={-172} r={24} fill={skin} />
-          {o.head !== 'hood' && !bald && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={hairColor} />}
-          {bearded && <path d={outfit === 'mago' ? 'M-16 -160 Q0 -128 16 -160 L12 -152 Q0 -138 -12 -152 Z' : 'M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z'} fill={hairColor} />}
+          {!hidesHair && !bald && helm?.set !== 'mago' && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={hairColor} />}
+          {bearded && <path d="M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z" fill={hairColor} />}
           <circle cx={12} cy={-176} r={2.6} fill="#2a1e15" />
-          {o.head === 'hat' && <g fill={o.headColor}><ellipse cx={0} cy={-192} rx={36} ry={8} /><path d="M-20 -194 Q-6 -230 6 -258 Q14 -232 22 -194 Z" /><path d="M-20 -198 h42 v5 h-42 Z" fill="#d9a441" /></g>}
-          {o.head === 'hood' && <path d="M-28 -168 Q-30 -206 0 -204 Q30 -206 28 -172 Q24 -190 8 -192 Q-14 -192 -20 -170 L-30 -150 Z" fill={o.headColor} />}
-          {o.head === 'circlet' && <g><path d="M-24 -184 Q0 -192 24 -184" stroke={o.headColor} strokeWidth={4} fill="none" /><circle cx={0} cy={-189} r={4} fill="#8fd3ff" /></g>}
+          {helm && <Helm p={helm} />}
         </g>
         {/* braço da frente + arma ou ferramenta */}
         <g className="arm" style={{ transformOrigin: '28px -136px' }}>
-          <rect x={22} y={-142} width={16} height={60} rx={8} fill={o.arm} />
-          <circle cx={30} cy={-80} r={9} fill={skin} />
+          <rect x={22} y={-142} width={16} height={60} rx={8} fill={skin} />
+          {c && <rect x={22} y={-142} width={16} height={26} rx={8} fill={c.main} />}
+          {gloves ? <><rect x={22} y={-102} width={16} height={22} rx={6} fill={setColors(gloves).main} /><circle cx={30} cy={-80} r={9.5} fill={darkenHex(setColors(gloves).main, 0.1)} /></>
+            : <circle cx={30} cy={-80} r={9} fill={skin} />}
           <g transform={`translate(30 -80) rotate(${strike ? 90 : 0})`}><g className="tool">{toolShape(tool)}</g></g>
         </g>
       </g>
     </g>
   );
+}
+
+function Chest({ p, c, robe }: { p: WornPiece; c: ReturnType<typeof setColors>; robe: boolean }) {
+  return (
+    <g className={`piece chest set-${p.set}`}>
+      {robe && <path d="M-31 -100 L-38 -10 Q0 -2 38 -10 L31 -100 Z" fill={darkenHex(c.main, 0.06)} />}
+      <rect x={-30} y={-150} width={60} height={robe ? 70 : 80} rx={14} fill={c.main} />
+      {p.set === 'guerreiro' && <g stroke={c.dark} strokeWidth={1.5} opacity={0.6}>{[-136, -126, -116, -106].map((y) => <path key={y} d={`M-26 ${y} q6 4 13 0 q6 4 13 0 q6 4 13 0 q6 4 13 0`} fill="none" />)}</g>}
+      <rect x={-30} y={-90} width={60} height={12} fill={p.set === 'clerigo' ? '#b08a3a' : '#5b3a1e'} />
+      <rect x={-6} y={-90} width={12} height={12} fill={p.set === 'mago' ? '#8fd3ff' : '#d9a441'} />
+      <path d="M-30 -140 h60 v10 h-60 Z" fill={c.trim} />
+      {p.set === 'clerigo' && <g fill="none" stroke={c.trim} strokeWidth={3}><circle cx={0} cy={-113} r={9} />{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <path key={a} d="M0 -125 v-5" transform={`rotate(${a} 0 -113)`} />)}</g>}
+      {p.set === 'arqueiro' && <path d="M-26 -146 L22 -84" stroke="#5b3a1e" strokeWidth={5} />}
+      {p.set === 'mago' && <path d="M0 -140 V-90" stroke={c.trim} strokeWidth={3} />}
+    </g>
+  );
+}
+
+function Boots({ p }: { p: WornPiece }) {
+  const c = setColors(p);
+  switch (p.set) {
+    case 'mago': // sandálias
+      return <g className="piece boots set-mago" stroke="#6b4524" strokeWidth={3}>{[-14, 14].map((bx) => <g key={bx}><path d={`M${bx - 10} -2 h20`} strokeWidth={4} /><path d={`M${bx - 6} -10 L${bx + 6} -2 M${bx + 6} -10 L${bx - 6} -2`} /></g>)}</g>;
+    case 'clerigo':
+      return <g className="piece boots set-clerigo">{[-14, 14].map((bx) => <rect key={bx} x={bx - 12} y={-14} width={24} height={14} rx={5} fill={c.dark} />)}</g>;
+    case 'arqueiro':
+      return <g className="piece boots set-arqueiro">{[-14, 14].map((bx) => <g key={bx}><rect x={bx - 10} y={-38} width={20} height={36} rx={4} fill="#6b4524" /><rect x={bx - 12} y={-12} width={24} height={12} rx={4} fill="#4a2f18" /><rect x={bx - 10} y={-38} width={20} height={5} fill="#8a5a30" /></g>)}</g>;
+    default:
+      return <g className="piece boots set-guerreiro">{[-14, 14].map((bx) => <g key={bx}><rect x={bx - 10} y={-40} width={20} height={34} rx={4} fill={c.main} /><rect x={bx - 13} y={-12} width={26} height={12} rx={4} fill={c.dark} /><circle cx={bx} cy={-40} r={5} fill={c.dark} /></g>)}</g>;
+  }
+}
+
+function Helm({ p }: { p: WornPiece }) {
+  const c = setColors(p);
+  switch (p.set) {
+    case 'mago':
+      return <g className="piece helm set-mago" fill={c.dark}><ellipse cx={0} cy={-192} rx={36} ry={8} /><path d="M-20 -194 Q-6 -230 6 -258 Q14 -232 22 -194 Z" /><path d="M-20 -198 h42 v5 h-42 Z" fill={c.trim} /></g>;
+    case 'arqueiro':
+      return <path className="piece helm set-arqueiro" d="M-28 -168 Q-30 -206 0 -204 Q30 -206 28 -172 Q24 -190 8 -192 Q-14 -192 -20 -170 L-30 -150 Z" fill={c.cape} />;
+    case 'clerigo':
+      return <g className="piece helm set-clerigo"><path d="M-24 -184 Q0 -192 24 -184" stroke={c.trim} strokeWidth={4} fill="none" /><circle cx={0} cy={-189} r={4} fill="#8fd3ff" /></g>;
+    default:
+      return <g className="piece helm set-guerreiro"><path d="M-26 -176 Q-26 -206 0 -206 Q26 -206 26 -176 Z" fill={c.main} /><rect x={-30} y={-180} width={60} height={7} rx={3} fill={c.dark} /><rect x={-3} y={-206} width={6} height={30} fill={c.dark} opacity={0.6} /></g>;
+  }
 }
 
 /**
@@ -749,9 +819,11 @@ export interface SceneProps {
   outfit?: Outfit;
   /** Personagem escolhido: pele, cabelo e barba do herói na cena. */
   hero?: HeroDef;
+  /** Peças vestidas (o resto fica à mostra: pele e saia de palha). */
+  gear?: WornGear;
 }
 
-export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outfit = 'guerreiro', hero }: SceneProps) {
+export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outfit = 'guerreiro', hero, gear }: SceneProps) {
   const ranged = scene === 'cacada' && (outfit === 'mago' || outfit === 'arqueiro' || outfit === 'clerigo');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -815,8 +887,8 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outf
 
         <g className="layer l4">
           {scene !== 'fazenda' && (swimming
-            ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} hero={hero} /></g>
-            : <Hero tool={tool} working={working} anim={anim} outfit={outfit} hero={hero} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
+            ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} hero={hero} gear={gear} /></g>
+            : <Hero tool={tool} working={working} anim={anim} hero={hero} gear={gear} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
           {scene === 'vila' && <VilaFront />}
           {MOTES.map((m, i) => (
             <circle key={i} className="mote" cx={m.x} cy={m.y} r={2.5} style={{ animationDuration: `${m.d}s`, animationDelay: `${m.delay}s` }} />

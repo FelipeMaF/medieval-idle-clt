@@ -32,16 +32,16 @@ describe('equipamentos', () => {
   it('forja com recursos coletados, equipa e ganha vida e defesa', () => {
     const s = newGame(T0, 1);
     s.inventory.leather_t1 = 5;
-    applyCommand(s, { type: 'craft', recipeId: 'forjar_peitoral_t1' });
+    applyCommand(s, { type: 'craft', recipeId: 'forjar_peitoral_guerreiro_t1' });
     advance(s, T0 + 60_000);
-    expect(s.inventory.peitoral_t1).toBe(1);
+    expect(s.inventory.peitoral_guerreiro_t1).toBe(1);
     expect(s.inventory.leather_t1).toBeUndefined();
-    applyCommand(s, { type: 'equip', itemId: 'peitoral_t1' });
-    expect(s.inventory.peitoral_t1).toBeUndefined();
+    applyCommand(s, { type: 'equip', itemId: 'peitoral_guerreiro_t1' });
+    expect(s.inventory.peitoral_guerreiro_t1).toBeUndefined();
     expect(maxHp(s)).toBe(120);
     expect(armorDefense(s)).toBe(4);
     applyCommand(s, { type: 'unequip', slot: 'peitoral' });
-    expect(s.inventory.peitoral_t1).toBe(1);
+    expect(s.inventory.peitoral_guerreiro_t1).toBe(1);
   });
 
   it('ferramentas: madeira no T1, minério do tier anterior + madeira depois', () => {

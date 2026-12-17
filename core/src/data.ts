@@ -98,6 +98,8 @@ export interface ItemDef {
   healPct?: number;
   /** Variante de um recurso: serve onde a receita pede o item base (ex.: Lambari conta como peixe T1). */
   group?: string;
+  /** Armadura de conjunto: dá bônus de dano à especialização (classe) dela. */
+  classSet?: SpecId;
 }
 
 const NAMES = {
@@ -228,6 +230,21 @@ const ARMOR_STATS: Record<ArmorSlot, { hp: number; def: number }> = {
   capacete: { hp: 8, def: 2 }, peitoral: { hp: 20, def: 4 }, luvas: { hp: 5, def: 2 }, botas: { hp: 6, def: 2 },
 };
 const MATERIAL = ['de couro', 'de cobre', 'de ferro', 'de ouro', 'de mithril'];
+
+/**
+ * Conjuntos básicos (T1) de cada classe. Mesmo vida e defesa da armadura T1;
+ * cada peça vestida dá +CLASS_SET_BONUS_PCT % de dano à especialização do conjunto (4 peças = +10%).
+ * Do T2 em diante a armadura ainda é genérica.
+ */
+export const CLASS_SET_BONUS_PCT = 2.5;
+export const CLASS_SET_NAMES: Record<SpecId, { set: string; docs: string; pieces: Record<ArmorSlot, string> }> = {
+  guerreiro: { set: 'Conjunto do Guerreiro', docs: 'profile-blade', pieces: { capacete: 'Elmo de couro batido', peitoral: 'Cota acolchoada', luvas: 'Manoplas de couro', botas: 'Grevas de couro' } },
+  mago: { set: 'Conjunto do Mago', docs: 'profile-arcane', pieces: { capacete: 'Chapéu de aprendiz', peitoral: 'Túnica de aprendiz', luvas: 'Luvas de pano', botas: 'Sandálias de aprendiz' } },
+  arqueiro: { set: 'Conjunto do Arqueiro', docs: 'profile-range', pieces: { capacete: 'Capuz de caçador', peitoral: 'Colete de caçador', luvas: 'Braçadeiras de couro', botas: 'Botas de caçador' } },
+  clerigo: { set: 'Conjunto do Clérigo', docs: 'profile-light', pieces: { capacete: 'Tiara de noviço', peitoral: 'Hábito de noviço', luvas: 'Luvas de noviço', botas: 'Sapatos de noviço' } },
+};
+/** Armaduras T1 antigas (genéricas) viraram o conjunto do Guerreiro. */
+export const LEGACY_ITEM_IDS: Record<string, string> = { capacete_t1: 'capacete_guerreiro_t1', peitoral_t1: 'peitoral_guerreiro_t1', luvas_t1: 'luvas_guerreiro_t1', botas_t1: 'botas_guerreiro_t1' };
 /** Ferramentas: T1 de madeira; a partir da T2, do minério do tier anterior. */
 export const TOOL_MATERIAL = ['Madeira', 'Pedra', 'Cobre', 'Ferro', 'Ouro'];
 /** Ferramenta acima do tier do recurso: −6% no tempo por tier de diferença. */
@@ -244,6 +261,13 @@ for (let t = 1; t <= 5; t++) {
   const lvl = [0, 15, 30, 50, 70][i];
   for (const slot of ARMOR_SLOTS) {
     const st = ARMOR_STATS[slot];
+    if (t === 1) {
+      for (const spec of SPECS) {
+        item({ id: `${slot}_${spec}_t1`, name: CLASS_SET_NAMES[spec].pieces[slot], docsName: `${SLOT_NAMES[slot].docs}-${CLASS_SET_NAMES[spec].docs}@1.0`, tier: 1, kind: 'equipamento',
+          slot, hp: st.hp, defense: st.def, levelReq: lvl, price: PRICE[i] * 10, classSet: spec });
+      }
+      continue;
+    }
     item({ id: `${slot}_t${t}`, name: `${SLOT_NAMES[slot].name} ${MATERIAL[i]}`, docsName: `${SLOT_NAMES[slot].docs}@${t}.0`, tier: t, kind: 'equipamento',
       slot, hp: st.hp * t, defense: st.def * t, levelReq: lvl, price: PRICE[i] * 10 });
   }
@@ -363,10 +387,17 @@ for (let t = 1; t <= 5; t++) {
     RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${SLOT_NAMES[slot].docs}-t${t}`, inputs, output: out });
   }
   for (const slot of ARMOR_SLOTS) {
-    const out = `${slot}_t${t}`;
     // Couro de cada peça: luvas com o fino, capacete com o grosso, peitoral e botas com o leve.
     const lt = `leather_t${t}${ARMOR_HIDE[slot]}`;
-    const inputs = t === 1 ? { [lt]: ARMOR_BAR[slot] + 1 } : { [`bar_t${t}`]: ARMOR_BAR[slot], [lt]: ARMOR_LEATHER[slot] };
+    if (t === 1) {
+      for (const spec of SPECS) {
+        const out = `${slot}_${spec}_t1`;
+        RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${SLOT_NAMES[slot].docs}-${CLASS_SET_NAMES[spec].docs}-t1`, inputs: { [lt]: ARMOR_BAR[slot] + 1 }, output: out });
+      }
+      continue;
+    }
+    const out = `${slot}_t${t}`;
+    const inputs = { [`bar_t${t}`]: ARMOR_BAR[slot], [lt]: ARMOR_LEATHER[slot] };
     RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${SLOT_NAMES[slot].docs}-t${t}`, inputs, output: out });
   }
 }

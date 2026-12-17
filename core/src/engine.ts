@@ -1,5 +1,5 @@
 import { groupOf, groupMembers,
-  ACTION_BY_ID, BAG_CAPACITY, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
+  ACTION_BY_ID, BAG_CAPACITY, CLASS_SET_BONUS_PCT, LEGACY_ITEM_IDS, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
   ITEMS, MAX_DEFENSE, MAX_LEVEL, OFFLINE_CAP_MS, RECIPE_BY_ID, SKILLS, SPECS, TOOL_SPEED_PER_TIER, ZONE_BY_ID,
   type GatherAction, type GatherSkillId, type HuntZone, type Recipe, type SkillId, type SpecId,
 } from './data.ts';
@@ -118,6 +118,12 @@ export function normalize(s: GameState): GameState {
   s.farm ??= {};
   s.stamina ??= STAMINA_MAX;
   s.gear ??= {}; // o herói começa sem nada: coleta T1 à mão e forja as primeiras ferramentas
+  // armaduras T1 genéricas antigas viraram o conjunto do Guerreiro
+  for (const [oldId, newId] of Object.entries(LEGACY_ITEM_IDS)) {
+    if (s.inventory[oldId]) { s.inventory[newId] = (s.inventory[newId] ?? 0) + s.inventory[oldId]; delete s.inventory[oldId]; }
+    for (const slot of Object.keys(s.gear)) if (s.gear[slot] === oldId) s.gear[slot] = newId;
+    if (s.activity?.kind === 'craft' && s.activity.recipeId === `forjar_${oldId}`) s.activity.recipeId = `forjar_${newId}`;
+  }
   s.hp ??= maxHp(s);
   const a = s.activity;
   if (a && ((a.kind === 'gather' && !ACTION_BY_ID[a.actionId]) || (a.kind === 'craft' && !RECIPE_BY_ID[a.recipeId]) || (a.kind === 'hunt' && !ZONE_BY_ID[a.zoneId]) || (a.kind === 'train' && !TRAIN_BY_ID[a.actionId]))) {
@@ -198,10 +204,15 @@ export function gatherDurationMs(a: { baseMs: number; levelReq: number }, level:
 }
 
 /** Tempo por abate: −1% por nível acima do recomendado (até 50%), +4% por nível abaixo (até 3×). */
-export function killDurationMs(z: HuntZone, specLevel: number): number {
+export function killDurationMs(z: HuntZone, specLevel: number, bonusPct = 0): number {
   const diff = specLevel - z.recommendedLevel;
   const factor = diff >= 0 ? Math.max(0.5, 1 - 0.01 * diff) : Math.min(3, 1 - 0.04 * diff);
-  return Math.round(z.baseKillMs * factor);
+  return Math.round((z.baseKillMs * factor) / (1 + bonusPct / 100));
+}
+
+/** Bônus de dano (%) dos conjuntos de classe vestidos para esta especialização. */
+export function classSetBonus(s: GameState, spec: SpecId): number {
+  return equipped(s).filter((i) => i.classSet === spec).length * CLASS_SET_BONUS_PCT;
 }
 
 /**
@@ -237,7 +248,7 @@ export function activityDurationMs(s: GameState, a: Activity): number {
     const t = TRAIN_BY_ID[a.actionId];
     return gatherDurationMs(t, skillLevel(s, t.skill));
   }
-  return killDurationMs(ZONE_BY_ID[a.zoneId], skillLevel(s, a.spec));
+  return killDurationMs(ZONE_BY_ID[a.zoneId], skillLevel(s, a.spec), classSetBonus(s, a.spec));
 }
 
 export function buffPct(s: GameState, kind: 'defesa' | 'xp'): number {

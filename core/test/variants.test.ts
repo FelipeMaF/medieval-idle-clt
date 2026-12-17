@@ -19,7 +19,7 @@ describe('opções dentro do tier', () => {
   it('cada zona T1 dá um couro e cada couro vira peças diferentes', () => {
     expect(HUNT_ZONES.filter((z) => z.tier === 1).map((z) => ITEMS[z.hideItem].name)).toEqual(['Couro leve', 'Couro fino', 'Couro leve', 'Couro grosso']);
     const r = (id: string) => RECIPES.find((x) => x.id === id)!;
-    expect(Object.keys(r('forjar_luvas_t1').inputs)).toEqual(['leather_t1_fino']);
+    expect(Object.keys(r('forjar_luvas_mago_t1').inputs)).toEqual(['leather_t1_fino']);
     expect(Object.keys(r('forjar_capacete_t2').inputs)).toContain('leather_t2_grosso');
     expect(r('refinar_leather_t1_grosso').inputs).toEqual({ hide_t1_grosso: 2 });
   });

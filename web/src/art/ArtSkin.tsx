@@ -8,7 +8,7 @@ import {
 } from '../view.ts';
 import { client } from '../client.ts';
 import { MOBILE } from '../disguise.ts';
-import { GameScene, type SceneProps } from './Scene.tsx';
+import { GameScene, type SceneProps, type WornGear } from './Scene.tsx';
 import { Portrait } from './Portrait.tsx';
 
 /** Modo jogo: painéis, ícones e cor. Lê o mesmo estado do modo docs. */
@@ -76,7 +76,7 @@ export function ArtSkin(p: SkinProps) {
 
         <main className="art-main">
           {p.prefs.villageScene
-            ? <div className="stage"><GameScene {...sceneFor(p)} hero={state.hero} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
+            ? <div className="stage"><GameScene {...sceneFor(p)} hero={state.hero} gear={wornGear(state)} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
             : null}
           <ActivityBar {...p} />
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
@@ -510,6 +510,7 @@ function GearPage(p: SkinProps) {
             </div>
           </div>
           <p className="small">Vida máxima: <b>{num(g.maxHp)}</b> · Redução de dano da armadura: <b>{g.defense}%</b>{g.totalDefense !== g.defense ? ` (com comida: ${g.totalDefense}%)` : ''}</p>
+          {g.setBonus.length > 0 && <p className="small">Bônus de conjunto: {g.setBonus.map((b) => `+${String(b.pct).replace('.', ',')}% de dano de ${SKILLS[b.spec].name}`).join(' · ')}</p>}
         </section>
         <section className="art-panel">
           <h2>Ferramentas</h2>
@@ -958,4 +959,14 @@ function collapseLocked<T>(all: T[], locked: (r: T) => boolean, level: (r: T) =>
 function ShowLocked({ hidden, show, toggle, noun }: { hidden: number; show: boolean; toggle: () => void; noun: string }) {
   if (!hidden && !show) return null;
   return <button className="art-btn ghost" onClick={toggle}>{show ? 'Esconder as bloqueadas' : `Mostrar mais ${hidden} ${noun}`}</button>;
+}
+
+/** O que o herói está vestindo, para desenhar na cena. Do T2 em diante a armadura genérica usa o visual do Guerreiro no metal do tier. */
+function wornGear(s: SkinProps['snap']['state']): WornGear {
+  const out: WornGear = {};
+  for (const slot of ['capacete', 'peitoral', 'luvas', 'botas'] as const) {
+    const it = s.gear[slot] ? ITEMS[s.gear[slot]!] : undefined;
+    if (it) out[slot] = { set: it.classSet ?? 'guerreiro', tier: it.tier };
+  }
+  return out;
 }
