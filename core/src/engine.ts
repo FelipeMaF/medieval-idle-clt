@@ -1,5 +1,5 @@
 import { groupOf, groupMembers,
-  ACTION_BY_ID, BAG_CAPACITY, CLASS_SET_BONUS_PCT, LEGACY_ITEM_IDS, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
+  ACTION_BY_ID, BAG_CAPACITY, LEGACY_ITEM_IDS, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
   ITEMS, MAX_DEFENSE, MAX_LEVEL, OFFLINE_CAP_MS, RECIPE_BY_ID, SKILLS, SPECS, TOOL_SPEED_PER_TIER, ZONE_BY_ID,
   type GatherAction, type GatherSkillId, type HuntZone, type Recipe, type SkillId, type SpecId,
 } from './data.ts';
@@ -210,9 +210,9 @@ export function killDurationMs(z: HuntZone, specLevel: number, bonusPct = 0): nu
   return Math.round((z.baseKillMs * factor) / (1 + bonusPct / 100));
 }
 
-/** Bônus de dano (%) dos conjuntos de classe vestidos para esta especialização. */
+/** Bônus de dano (%) das peças e da arma de classe equipadas para esta especialização. */
 export function classSetBonus(s: GameState, spec: SpecId): number {
-  return equipped(s).filter((i) => i.classSet === spec).length * CLASS_SET_BONUS_PCT;
+  return equipped(s).reduce((t, i) => t + (i.classSet === spec ? i.classBonusPct ?? 0 : 0), 0);
 }
 
 /**

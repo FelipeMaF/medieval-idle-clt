@@ -98,8 +98,10 @@ export interface ItemDef {
   healPct?: number;
   /** Variante de um recurso: serve onde a receita pede o item base (ex.: Lambari conta como peixe T1). */
   group?: string;
-  /** Armadura de conjunto: dá bônus de dano à especialização (classe) dela. */
+  /** Armadura ou arma de classe: dá bônus de dano à especialização (classe) dela. */
   classSet?: SpecId;
+  /** Quanto de dano (%) a peça dá à classe dela. */
+  classBonusPct?: number;
 }
 
 const NAMES = {
@@ -212,7 +214,7 @@ item({ id: 'omelete', name: 'Omelete', docsName: 'cfg-omni@1.0', tier: 1, price:
 // ---------- Equipamentos e ferramentas ----------
 
 export type ArmorSlot = 'capacete' | 'luvas' | 'peitoral' | 'botas';
-export type GearSlot = ArmorSlot | `ferramenta_${GatherSkillId}`;
+export type GearSlot = ArmorSlot | 'arma' | `ferramenta_${GatherSkillId}`;
 export const ARMOR_SLOTS: ArmorSlot[] = ['capacete', 'peitoral', 'luvas', 'botas'];
 export const TOOL_SLOTS = (['mineracao', 'corte', 'pesca', 'agricultura'] as GatherSkillId[]).map((s) => `ferramenta_${s}` as GearSlot);
 export const SLOT_NAMES: Record<string, { name: string; docs: string; icon: string }> = {
@@ -220,6 +222,7 @@ export const SLOT_NAMES: Record<string, { name: string; docs: string; icon: stri
   peitoral: { name: 'Peitoral', docs: 'sec-core', icon: '🛡️' },
   luvas: { name: 'Luvas', docs: 'sec-grip', icon: '🧤' },
   botas: { name: 'Botas', docs: 'sec-base', icon: '🥾' },
+  arma: { name: 'Arma', docs: 'sec-exec', icon: '⚔️' },
   ferramenta_mineracao: { name: 'Picareta', docs: 'drv-extract', icon: '⛏️' },
   ferramenta_corte: { name: 'Machado', docs: 'drv-timber', icon: '🪓' },
   ferramenta_pesca: { name: 'Vara de pesca', docs: 'drv-stream', icon: '🎣' },
@@ -237,6 +240,20 @@ const MATERIAL = ['de couro', 'de cobre', 'de ferro', 'de ouro', 'de mithril'];
  * Do T2 em diante a armadura ainda é genérica.
  */
 export const CLASS_SET_BONUS_PCT = 2.5;
+/** Arma da classe: +10% de dano na classe dela. Sem arma (ou com a de outra classe), caça com a arma básica. */
+export const CLASS_WEAPON_BONUS_PCT = 10;
+export const CLASS_WEAPONS: Record<SpecId, { name: string; docs: string }> = {
+  guerreiro: { name: 'Espada de madeira', docs: 'exec-blade' },
+  mago: { name: 'Cajado de pinho', docs: 'exec-arcane' },
+  arqueiro: { name: 'Arco de pinho', docs: 'exec-range' },
+  clerigo: { name: 'Cetro de noviço', docs: 'exec-light' },
+};
+const WEAPON_INPUTS: Record<SpecId, Record<string, number>> = {
+  guerreiro: { plank_t1: 3, leather_t1: 1 },
+  mago: { plank_t1: 4 },
+  arqueiro: { plank_t1: 3, leather_t1_fino: 1 },
+  clerigo: { plank_t1: 3, leather_t1: 1 },
+};
 export const CLASS_SET_NAMES: Record<SpecId, { set: string; docs: string; pieces: Record<ArmorSlot, string> }> = {
   guerreiro: { set: 'Conjunto do Guerreiro', docs: 'profile-blade', pieces: { capacete: 'Elmo de couro batido', peitoral: 'Cota acolchoada', luvas: 'Manoplas de couro', botas: 'Grevas de couro' } },
   mago: { set: 'Conjunto do Mago', docs: 'profile-arcane', pieces: { capacete: 'Chapéu de aprendiz', peitoral: 'Túnica de aprendiz', luvas: 'Luvas de pano', botas: 'Sandálias de aprendiz' } },
@@ -264,7 +281,7 @@ for (let t = 1; t <= 5; t++) {
     if (t === 1) {
       for (const spec of SPECS) {
         item({ id: `${slot}_${spec}_t1`, name: CLASS_SET_NAMES[spec].pieces[slot], docsName: `${SLOT_NAMES[slot].docs}-${CLASS_SET_NAMES[spec].docs}@1.0`, tier: 1, kind: 'equipamento',
-          slot, hp: st.hp, defense: st.def, levelReq: lvl, price: PRICE[i] * 10, classSet: spec });
+          slot, hp: st.hp, defense: st.def, levelReq: lvl, price: PRICE[i] * 10, classSet: spec, classBonusPct: CLASS_SET_BONUS_PCT });
       }
       continue;
     }
@@ -276,6 +293,10 @@ for (let t = 1; t <= 5; t++) {
     item({ id: `${slot}_t${t}`, name: `${SLOT_NAMES[slot].name} de ${TOOL_MATERIAL[i]}`, docsName: `${SLOT_NAMES[slot].docs}@${t}.0`, tier: t, kind: 'ferramenta',
       slot, toolFor: skill, levelReq: lvl, price: PRICE[i] * 8 });
   }
+}
+for (const spec of SPECS) {
+  item({ id: `arma_${spec}_t1`, name: CLASS_WEAPONS[spec].name, docsName: `sec-exec-${CLASS_WEAPONS[spec].docs}@1.0`, tier: 1, kind: 'equipamento',
+    slot: 'arma', levelReq: 0, price: PRICE[0] * 10, classSet: spec, classBonusPct: CLASS_WEAPON_BONUS_PCT });
 }
 export const GEAR_ITEMS = Object.values(ITEMS).filter((i) => i.slot);
 
@@ -389,6 +410,12 @@ for (let t = 1; t <= 5; t++) {
   for (const slot of ARMOR_SLOTS) {
     // Couro de cada peça: luvas com o fino, capacete com o grosso, peitoral e botas com o leve.
     const lt = `leather_t${t}${ARMOR_HIDE[slot]}`;
+    if (t === 1 && slot === 'capacete') {
+      for (const spec of SPECS) {
+        const out = `arma_${spec}_t1`;
+        RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${CLASS_WEAPONS[spec].docs}-t1`, inputs: WEAPON_INPUTS[spec], output: out });
+      }
+    }
     if (t === 1) {
       for (const spec of SPECS) {
         const out = `${slot}_${spec}_t1`;

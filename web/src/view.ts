@@ -1,7 +1,7 @@
 import type { Page } from './disguise.ts';
 import {
   groupOf, groupCount, groupMembers, GROUP_NOUN, ACTION_BY_ID, BAG_CAPACITY, BASIC_WEAPON, GATHER_ACTIONS, HUNT_ZONES, ITEMS, RECIPES, RECIPE_BY_ID, ZONE_BY_ID, activityDurationMs,
-  SKILLS, CLASS_SET_BONUS_PCT, bagCount, classSetBonus, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
+  SKILLS, bagCount, classSetBonus, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
   FARM_BUILDINGS, canBuild, TRAIN_ACTIONS, TRAIN_BY_ID, STAMINA_MAX, STAMINA_REGEN_FULL_MS, DUNGEONS, dungeonOdds, type PericiaId, SPECS, type Command, type Goal, type Recipe,
   type CraftSkillId, type GameState, type GatherSkillId, type SkillId, type SpecId,
 } from '@codex/core';
@@ -108,7 +108,8 @@ export function gearView(s: GameState) {
     .map(([id, qty]) => ({ item: ITEMS[id], qty, canEquip: canEquipLevel(s, id) }))
     .sort((a, b) => a.item.tier - b.item.tier);
   return {
-    armor: ARMOR_SLOTS.map(slot),
+    /** Armadura e a arma (a arma por último). */
+    armor: [...ARMOR_SLOTS, 'arma'].map(slot),
     tools: TOOL_SLOTS.map(slot),
     owned,
     maxHp: maxHp(s),
@@ -131,8 +132,9 @@ export function gearStatText(id: string, docs = false): string {
   const it = ITEMS[id];
   if (!it) return '';
   if (it.toolFor) return docs ? `driver de ${SKILLS[it.toolFor].docsName} até tier ${it.tier}` : `Coleta até T${it.tier}`;
-  const bonus = String(CLASS_SET_BONUS_PCT).replace('.', ',');
+  const bonus = String(it.classBonusPct ?? 0).replace('.', ',');
   const set = it.classSet ? (docs ? `, +${bonus}% throughput em ${SKILLS[it.classSet].docsName}` : `, +${bonus}% dano de ${SKILLS[it.classSet].name}`) : '';
+  if (it.slot === 'arma') return set.slice(2);
   return (docs ? `+${it.hp} MB, -${it.defense}% consumo` : `+${it.hp} vida, −${it.defense}% dano`) + set;
 }
 

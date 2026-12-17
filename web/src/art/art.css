@@ -458,3 +458,5 @@
   .race-grid { grid-template-columns: 1fr; }
   .opt-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 }
+.art-subchips { margin-top: -4px; padding-left: 10px; border-left: 2px solid var(--line); }
+.art-chip.small { font-size: 12px; padding: 4px 10px; }

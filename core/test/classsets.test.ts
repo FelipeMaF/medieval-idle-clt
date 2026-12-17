@@ -28,6 +28,19 @@ describe('conjuntos de classe T1', () => {
     expect(activityDurationMs(s, { kind: 'hunt', zoneId: 'zona_t1', spec: 'guerreiro', progressMs: 0 } as never)).toBe(plain);
   });
 
+  it('arma da classe na Forja dá +10% de dano só para a classe dela', () => {
+    for (const spec of SPECS) expect(RECIPE_BY_ID[`forjar_arma_${spec}_t1`]?.output).toBe(`arma_${spec}_t1`);
+    const s = newGame(T0, 1);
+    s.inventory.arma_arqueiro_t1 = 1;
+    applyCommand(s, { type: 'equip', itemId: 'arma_arqueiro_t1' });
+    expect(s.gear.arma).toBe('arma_arqueiro_t1');
+    expect(classSetBonus(s, 'arqueiro')).toBe(10);
+    expect(classSetBonus(s, 'mago')).toBe(0);
+    s.inventory.botas_arqueiro_t1 = 1;
+    applyCommand(s, { type: 'equip', itemId: 'botas_arqueiro_t1' });
+    expect(classSetBonus(s, 'arqueiro')).toBe(12.5);
+  });
+
   it('save antigo com armadura T1 genérica vira o conjunto do Guerreiro', () => {
     const s = newGame(T0, 1);
     const old = { ...s, gear: { peitoral: 'peitoral_t1' }, inventory: { botas_t1: 2 }, activity: { kind: 'craft', recipeId: 'forjar_luvas_t1', progressMs: 0 } } as unknown as GameState;

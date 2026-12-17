@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
+import { classSetBonus, RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
 import { CLOUD } from '../cloud.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
@@ -294,12 +294,13 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
   );
 }
 
-type CraftCat = 'todas' | 'refino' | 'ferramentas' | 'armaduras' | 'outros';
-const CRAFT_CATS: [CraftCat, string][] = [['todas', 'Todas'], ['refino', 'Refino'], ['ferramentas', 'Ferramentas'], ['armaduras', 'Armaduras'], ['outros', 'Outros']];
+type CraftCat = 'todas' | 'refino' | 'ferramentas' | 'armaduras' | 'armas' | 'outros';
+const CRAFT_CATS: [CraftCat, string][] = [['todas', 'Todas'], ['refino', 'Refino'], ['ferramentas', 'Ferramentas'], ['armaduras', 'Armaduras'], ['armas', 'Armas'], ['outros', 'Outros']];
 function craftCat(recipeId: string, output: string): CraftCat {
   const slot = ITEMS[output].slot;
   if (recipeId.startsWith('refinar_')) return 'refino';
   if (slot?.startsWith('ferramenta_')) return 'ferramentas';
+  if (slot === 'arma') return 'armas';
   if (slot) return 'armaduras';
   return 'outros';
 }
@@ -309,6 +310,9 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
   const def = SKILLS[p.skill];
   const [showLocked, setShowLocked] = useState(false);
   const [cat, setCat] = useState<CraftCat>('todas');
+  /** Filtro por classe em Armaduras e Armas. Peças genéricas (T2+) aparecem em todas as classes. */
+  const [cls, setCls] = useState<SpecId | 'todas'>('todas');
+  const byClass = cat === 'armaduras' || cat === 'armas';
   if (!isUnlocked(state, p.skill)) {
     const u = def.unlock!;
     return (
@@ -318,7 +322,9 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
       </section>
     );
   }
-  const all = craftRows(state, p.skill).filter((r) => cat === 'todas' || p.skill !== 'forja' || craftCat(r.def.id, r.def.output) === cat);
+  const all = craftRows(state, p.skill)
+    .filter((r) => cat === 'todas' || p.skill !== 'forja' || craftCat(r.def.id, r.def.output) === cat)
+    .filter((r) => !byClass || cls === 'todas' || !ITEMS[r.def.output].classSet || ITEMS[r.def.output].classSet === cls);
   // Só as receitas liberadas e as do próximo nível; o resto fica atrás de um botão (lista curta, melhor no celular).
   const nextLevel = Math.min(...all.filter((r) => r.locked).map((r) => r.def.levelReq));
   const rows = showLocked ? all : all.filter((r) => !r.locked || r.def.levelReq === nextLevel);
@@ -327,7 +333,7 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
     <>
       <SkillHeader state={state} id={p.skill}>
         <Tabs tabs={{
-          Bônus: <p>{{ serraria: 'Transforma madeira em tábuas. As tábuas vão para a Forja (ferramentas) e para as construções da Fazenda.', forja: 'Ferramentas e armaduras feitas com o que você coleta. Ferramenta T1 é de madeira; da T2 em diante usa o minério do tier anterior.', culinaria: 'Comidas dão buff de 30 min na caçada. Coloque no slot de comida.', alquimia: 'Poções curam sozinhas quando o HP cai abaixo da % escolhida.' }[p.skill]}</p>,
+          Bônus: <p>{{ serraria: 'Transforma madeira em tábuas. As tábuas vão para a Forja (ferramentas) e para as construções da Fazenda.', forja: 'Ferramentas, armaduras e armas feitas com o que você coleta. Ferramenta T1 é de madeira; da T2 em diante usa o minério do tier anterior. Armadura T1 e armas vêm em versões de cada classe: cada peça da classe dá +2,5% de dano a ela, e a arma +10%.', culinaria: 'Comidas dão buff de 30 min na caçada. Coloque no slot de comida.', alquimia: 'Poções curam sozinhas quando o HP cai abaixo da % escolhida.' }[p.skill]}</p>,
           Equipamento: <p>{{ serraria: 'Bancada e serrote básicos.', forja: 'Bigorna básica.', culinaria: 'Fogareiro básico.', alquimia: 'Caldeirão básico.' }[p.skill]}</p>,
           Atributos: <p>Nível {skillInfo(state, p.skill).level}. XP total: {num(state.xp[p.skill])}.</p>,
         }} />
@@ -336,6 +342,15 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
         <div className="art-chips">
           {CRAFT_CATS.map(([id, label]) => (
             <button key={id} className={`art-chip ${cat === id ? 'on' : ''}`} onClick={() => setCat(id)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {p.skill === 'forja' && byClass && (
+        <div className="art-chips art-subchips" role="group" aria-label="Filtrar por classe">
+          {(['todas', ...SPECS] as const).map((id) => (
+            <button key={id} className={`art-chip small ${cls === id ? 'on' : ''}`} aria-pressed={cls === id} onClick={() => setCls(id)}>
+              {id === 'todas' ? 'Todas as classes' : <>{SKILLS[id].icon} {SKILLS[id].name}</>}
+            </button>
           ))}
         </div>
       )}
@@ -439,7 +454,11 @@ function HuntPage(p: SkinProps & { spec: SpecId }) {
 
       <SkillHeader state={state} id={p.spec}>
         <Tabs tabs={{
-          Equipamento: <p>Arma: <b>{BASIC_WEAPON[p.spec]}</b> (básica). A XP de cada abate vai para a especialização da arma usada.</p>,
+          Equipamento: <p>{(() => {
+            const w = state.gear.arma ? ITEMS[state.gear.arma] : null;
+            const bonus = classSetBonus(state, p.spec);
+            return <>Arma: <b>{w?.classSet === p.spec ? w.name : `${BASIC_WEAPON[p.spec]} (básica)`}</b>. {bonus > 0 ? <>Bônus de classe: <b>+{String(bonus).replace('.', ',')}% de dano</b> (abates mais rápidos). </> : 'Sem bônus de classe: forje a arma e o conjunto da classe. '}A XP de cada abate vai para a especialização da arma usada.</>;
+          })()}</p>,
           Bônus: <p>Acima do nível recomendado da zona, cada nível deixa o abate 1% mais rápido (até 50%) e tira 20% do dano: com 5 níveis acima, o monstro não tira mais HP. Abaixo, o abate fica 4% mais lento por nível.</p>,
           Atributos: <p>Nível {skillInfo(state, p.spec).level}. XP total: {num(state.xp[p.spec])}. Vida máxima: {num(hpInfo(state).max)} (sobe com a maior especialização).</p>,
         }} />
@@ -480,8 +499,8 @@ function GearSlotBox(p: SkinProps & { slot: string; meta: { name: string; icon: 
       <div className="art-gear-ico">{p.meta.icon}{it && <span className="tier">T{it.tier}</span>}</div>
       <div className="art-gear-info">
         <div className="small muted">{p.meta.name}</div>
-        <div className="art-gear-name">{it ? it.name : 'Vazio'}</div>
-        {it && <div className="small muted">{gearStatText(it.id)}</div>}
+        <div className="art-gear-name">{it ? it.name : p.slot === 'arma' ? 'Básica da especialização' : 'Vazio'}</div>
+        {it ? <div className="small muted">{gearStatText(it.id)}</div> : p.slot === 'arma' && <div className="small muted">Sem bônus. Forje a arma da sua classe.</div>}
       </div>
       {it && <button className="art-btn ghost small" onClick={() => p.dispatch({ type: 'unequip', slot: p.slot })}>Tirar</button>}
     </div>
@@ -491,8 +510,7 @@ function GearSlotBox(p: SkinProps & { slot: string; meta: { name: string; icon: 
 function GearPage(p: SkinProps) {
   const { state } = p.snap;
   const g = gearView(state);
-  const spec = state.activity?.kind === 'hunt' ? state.activity.spec : null;
-  const areas: Record<string, string> = { capacete: 'head', peitoral: 'chest', luvas: 'hand', botas: 'feet' };
+  const areas: Record<string, string> = { capacete: 'head', peitoral: 'chest', luvas: 'hand', botas: 'feet', arma: 'weapon' };
   return (
     <>
       <div className="art-gear">
@@ -500,17 +518,9 @@ function GearPage(p: SkinProps) {
           <h2>Equipamento</h2>
           <div className="art-doll">
             {g.armor.map((s) => <GearSlotBox key={s.slot} {...p} slot={s.slot} meta={s.meta} itemId={s.item?.id ?? null} area={areas[s.slot]} />)}
-            <div className="art-gear-slot filled" style={{ gridArea: 'weapon' }}>
-              <div className="art-gear-ico">{spec ? SKILLS[spec].icon : '⚔️'}</div>
-              <div className="art-gear-info">
-                <div className="small muted">Arma</div>
-                <div className="art-gear-name">{spec ? BASIC_WEAPON[spec] : 'Básica da especialização'}</div>
-                <div className="small muted">Troca ao caçar</div>
-              </div>
-            </div>
           </div>
           <p className="small">Vida máxima: <b>{num(g.maxHp)}</b> · Redução de dano da armadura: <b>{g.defense}%</b>{g.totalDefense !== g.defense ? ` (com comida: ${g.totalDefense}%)` : ''}</p>
-          {g.setBonus.length > 0 && <p className="small">Bônus de conjunto: {g.setBonus.map((b) => `+${String(b.pct).replace('.', ',')}% de dano de ${SKILLS[b.spec].name}`).join(' · ')}</p>}
+          {g.setBonus.length > 0 && <p className="small">Bônus de classe (armadura e arma): {g.setBonus.map((b) => `+${String(b.pct).replace('.', ',')}% de dano de ${SKILLS[b.spec].name}`).join(' · ')}</p>}
         </section>
         <section className="art-panel">
           <h2>Ferramentas</h2>
