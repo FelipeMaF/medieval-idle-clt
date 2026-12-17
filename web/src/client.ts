@@ -1,6 +1,7 @@
 import { local, DEMO } from './storage.ts';
 import { Cloud, CLOUD, CloudError, type CloudAuth } from './cloud.ts';
-import { advance, isGameState, newGame, step, type Command, type GameState, type Report, type SkillId } from '@codex/core';
+import { advance, step, type Command, type GameState, type Hero, type Report, type SkillId } from '@codex/core';
+import { heroId, isRosterSave, mergeRemote, newCharacter, readChars, toSave } from './roster.ts';
 
 /**
  * Cliente do jogo. Mantém uma cópia local do estado e a avança a cada 250 ms para a tela andar.
@@ -27,13 +28,23 @@ export interface Snapshot {
   offline: boolean;
   /** Aviso curto e informativo (ex.: progresso trazido de outro aparelho). */
   notice: string | null;
+  /** Personagens da conta (ou do aparelho, sem conta). null enquanto carrega e no modo servidor. */
+  chars: GameState[] | null;
+  /** Na tela de personagens (antes de entrar no jogo). */
+  picking: boolean;
 }
 
 const SESSION_KEY = 'codex.session';
+/** Save sem conta de antes da tela de personagens (um personagem só). Só lido, para migrar. */
 const GUEST_KEY = 'codex.guest';
+/** Save sem conta com a lista de personagens. Chave nova para uma aba antiga não sobrescrever. */
+const GUEST_ROSTER_KEY = 'codex.guest.roster';
+/** Último personagem jogado neste aparelho (fica em destaque na tela de personagens). */
+export const LAST_CHAR_KEY = 'codex.lastChar';
 const AWAY_MIN_MS = 60_000;
 /** Cópia local do save da nuvem, para abrir rápido e não perder nada sem internet. */
-const cloudCacheKey = (uid: string) => `codex.cloud.${uid}`;
+const cloudCacheKey = (uid: string) => `codex.cloud2.${uid}`;
+const oldCloudCacheKey = (uid: string) => `codex.cloud.${uid}`;
 /** Sem comandos novos, grava de tempos em tempos só para a nuvem não ficar muito atrás (limite offline de 8 h). */
 const CLOUD_PUSH_MS = 5 * 60_000;
 
@@ -57,14 +68,21 @@ class ApiError extends Error {
 interface ServerPlay { state: GameState; report: Report; serverNow: number }
 
 export class GameClient {
-  private snap: Snapshot = { session: null, state: null, awayReport: null, events: [], error: null, offline: false, notice: null };
+  private snap: Snapshot = { session: null, state: null, awayReport: null, events: [], error: null, offline: false, notice: null, chars: null, picking: false };
   private cloud = CLOUD ? new Cloud(CLOUD) : null;
   /** Revisão do save da nuvem que este aparelho tem (0 = a conta ainda não tem save). */
   private rev = 0;
   private pushing: Promise<void> | null = null;
   private pushTimer = 0;
-  /** Comandos feitos aqui que a nuvem ainda não recebeu. Se outro aparelho gravou antes, são refeitos sobre o save dele. */
-  private pending: Command[] = [];
+  /** Mudanças feitas aqui que a nuvem ainda não recebeu (comandos e personagens criados/editados/excluídos).
+   * Se outro aparelho gravou antes, são refeitas sobre o save dele. */
+  private pending: ((chars: GameState[]) => void)[] = [];
+  /** Todos os personagens como estavam ao sair de cada um. O que está em jogo fica atualizado em snap.state. */
+  private chars: GameState[] = [];
+  /** Personagem em jogo (null na tela de personagens). */
+  private activeId: string | null = null;
+  /** A lista de personagens já foi lida (cache ou nuvem). Antes disso nada é gravado na nuvem. */
+  private loaded = false;
   private listeners = new Set<() => void>();
   private clockOffset = 0; // serverNow - Date.now()
   private eventSeq = 0;
@@ -161,8 +179,7 @@ export class GameClient {
       this.saveCloudCache();
       // grava o que falta antes de sair; depois encerra a sessão na nuvem
       const c = this.cloud!;
-      const last = this.snap.state;
-      const final = last && this.pending.length ? c.push(auth, last, this.rev).catch(() => {}) : Promise.resolve();
+      const final = this.loaded && (this.pending.length || this.snap.state) ? c.push(auth, toSave(this.allChars()), this.rev).catch(() => {}) : Promise.resolve();
       final.finally(() => c.signOut(auth).catch(() => {}));
     }
     local.removeItem(SESSION_KEY);
@@ -170,20 +187,20 @@ export class GameClient {
     this.timers = [];
     clearTimeout(this.pushTimer);
     this.pending = [];
+    this.chars = [];
+    this.activeId = null;
+    this.loaded = false;
     document.removeEventListener('visibilitychange', this.onVisibility);
-    this.set({ session: null, state: null, awayReport: null, events: [], error: null, offline: false, notice: null });
+    this.set({ session: null, state: null, awayReport: null, events: [], error: null, offline: false, notice: null, chars: null, picking: false });
   }
 
   private start(session: Session, first?: ServerPlay) {
     this.set({ session, error: null });
     if (session.kind === 'guest') {
-      let state: GameState;
-      try {
-        const saved = JSON.parse(local.getItem(GUEST_KEY) ?? 'null');
-        state = isGameState(saved) ? saved : newGame(Date.now());
-      } catch { state = newGame(Date.now()); }
-      const report = advance(state, Date.now());
-      this.set({ state, awayReport: this.worthShowing(report) });
+      this.chars = readGuestChars();
+      this.loaded = true;
+      this.activeId = null;
+      this.set({ state: null, chars: this.chars, picking: true });
       this.saveGuest();
       this.timers.push(window.setInterval(() => this.saveGuest(), 5000));
     } else if (session.kind === 'cloud') {
@@ -216,7 +233,76 @@ export class GameClient {
   }
 
   private saveGuest() {
-    if (this.snap.session?.kind === 'guest' && this.snap.state) local.setItem(GUEST_KEY, JSON.stringify(this.snap.state));
+    if (this.snap.session?.kind === 'guest' && this.loaded) local.setItem(GUEST_ROSTER_KEY, JSON.stringify(toSave(this.allChars())));
+  }
+
+  // ---------- personagens ----------
+
+  /** Lista completa, com o personagem em jogo no estado mais recente. */
+  private allChars(): GameState[] {
+    const cur = this.snap.state;
+    if (!this.activeId || !cur) return this.chars;
+    return this.chars.map((c) => (heroId(c) === this.activeId ? cur : c));
+  }
+
+  private persist() {
+    const k = this.snap.session?.kind;
+    if (k === 'guest') this.saveGuest();
+    if (k === 'cloud') { this.saveCloudCache(); this.schedulePush(); }
+  }
+
+  /** Aplica uma mudança na lista de personagens (e guarda para refazer se a nuvem tiver um save mais novo). */
+  private changeChars(op: (chars: GameState[]) => void) {
+    const chars = this.allChars().map((c) => clone(c));
+    op(chars);
+    this.chars = chars;
+    if (this.snap.session?.kind === 'cloud') this.pending.push(op);
+    const active = this.activeId ? chars.find((c) => heroId(c) === this.activeId) : undefined;
+    if (this.activeId && !active) this.activeId = null;
+    this.set({ chars, state: active ? clone(active) : null, picking: !active });
+    this.persist();
+  }
+
+  /** Entra no jogo com o personagem. O tempo que ele passou parado conta como offline (até 8 h). */
+  pickCharacter(id: string) {
+    const c = this.chars.find((x) => heroId(x) === id);
+    if (!c || !this.snap.session) return;
+    const state = clone(c);
+    const report = advance(state, this.now());
+    this.activeId = id;
+    local.setItem(LAST_CHAR_KEY, id);
+    this.set({ state, picking: false, events: [], awayReport: this.worthShowing(report), error: null });
+  }
+
+  /** Volta para a tela de personagens (o personagem em jogo é guardado como está). */
+  leaveToCharacters() {
+    if (!this.activeId) return;
+    this.chars = this.allChars();
+    this.activeId = null;
+    this.set({ state: null, chars: this.chars, picking: true, awayReport: null, events: [] });
+    if (this.snap.session?.kind === 'guest') this.saveGuest();
+    if (this.snap.session?.kind === 'cloud') { this.saveCloudCache(); void this.pushCloud(); }
+  }
+
+  createCharacter(hero: Hero) {
+    const fresh = newCharacter(hero, this.now());
+    this.changeChars((chars) => { if (!chars.some((c) => heroId(c) === hero.id)) chars.push(clone(fresh)); });
+    this.pickCharacter(hero.id);
+  }
+
+  updateHero(hero: Hero) {
+    this.changeChars((chars) => {
+      const c = chars.find((x) => heroId(x) === hero.id);
+      if (c) c.hero = { ...hero, unset: undefined };
+    });
+  }
+
+  deleteCharacter(id: string) {
+    if (id === this.activeId) return;
+    this.changeChars((chars) => {
+      const i = chars.findIndex((c) => heroId(c) === id);
+      if (i >= 0) chars.splice(i, 1);
+    });
   }
 
   private applyServer(data: ServerPlay, showAway: boolean) {
@@ -244,13 +330,16 @@ export class GameClient {
   private async startCloud(auth: CloudAuth) {
     // abre na hora com a cópia local; a nuvem confirma logo em seguida
     const cached = this.readCloudCache(auth.userId);
+    this.activeId = null;
     if (cached) {
       this.rev = cached.rev;
-      const state = cached.state;
-      const report = advance(state, Date.now());
-      this.set({ state, awayReport: this.worthShowing(report) });
+      this.chars = cached.chars;
+      this.loaded = true;
+      this.set({ state: null, chars: this.chars, picking: true });
     } else {
       this.rev = 0;
+      this.chars = [];
+      this.loaded = false;
     }
     await this.pullCloud(true, true);
   }
@@ -281,48 +370,62 @@ export class GameClient {
     try {
       const auth = await this.cloudAuth();
       if (!auth) return;
-      const remote = await this.cloud!.pull<GameState>(auth);
+      const remote = await this.cloud!.pull<unknown>(auth);
       if (this.snap.session?.kind !== 'cloud' || this.snap.session.auth.userId !== auth.userId) return;
-      if (remote.state && isGameState(remote.state)) {
-        if (remote.rev !== this.rev || !this.snap.state) {
+      const chars = remote.state ? mergeRemote(remote.state, this.allChars()) : null;
+      if (chars) {
+        if (remote.rev !== this.rev || !this.loaded) {
           const hadLocal = !!this.snap.state && !first;
           const before = activityKey(this.snap.state);
-          this.adoptCloud(remote.state, remote.rev, showAway);
+          this.adoptCloud(chars, remote.rev, showAway);
           if (this.pending.length) this.schedulePush();
           if (hadLocal && activityKey(this.snap.state) !== before) this.set({ notice: 'Progresso atualizado com o de outro aparelho.' });
         }
+        // save no formato antigo (de uma aba velha): regrava já com a lista inteira de personagens
+        if (!isRosterSave(remote.state)) this.schedulePush();
       } else if (first) {
-        // conta sem save: começa com o progresso sem conta deste aparelho (se houver) ou um jogo novo
-        let state = this.snap.state;
+        // conta sem save: começa com os personagens sem conta deste aparelho (se houver)
         let fromGuest = false;
-        if (!state) {
-          try {
-            const g = JSON.parse(local.getItem(GUEST_KEY) ?? 'null');
-            if (isGameState(g)) { state = g; fromGuest = true; }
-          } catch { /* save sem conta estragado */ }
+        if (!this.loaded) {
+          this.chars = readGuestChars();
+          fromGuest = this.chars.length > 0;
+          this.loaded = true;
         }
-        state ??= newGame(Date.now());
         this.rev = 0;
-        const report = advance(state, Date.now());
-        this.set({ state, awayReport: this.worthShowing(report),
-          notice: fromGuest ? 'O progresso sem conta deste aparelho foi levado para a sua conta.' : this.snap.notice });
+        this.set({ chars: this.allChars(), picking: !this.activeId,
+          notice: fromGuest ? 'Os personagens sem conta deste aparelho foram levados para a sua conta.' : this.snap.notice });
         await this.pushCloud();
       }
       this.set({ offline: false });
     } catch {
-      if (!this.snap.state) { const state = newGame(Date.now()); this.set({ state }); }
+      if (!this.loaded) {
+        // sem internet e sem cópia local: mostra a lista vazia; o que for criado aqui se junta ao save da nuvem depois (rev 0)
+        this.loaded = true;
+        this.chars = [];
+        this.set({ chars: [], picking: !this.activeId });
+      }
       this.set({ offline: true });
     }
   }
 
   /** Passa a usar o save da nuvem e refaz por cima os comandos deste aparelho que ela ainda não tinha. */
-  private adoptCloud(state: GameState, rev: number, showAway: boolean) {
+  private adoptCloud(chars: GameState[], rev: number, showAway: boolean) {
     this.rev = rev;
-    const report = advance(state, Date.now());
-    for (const cmd of this.pending) {
-      try { step(state, Date.now(), cmd); } catch { /* não vale mais no save novo (ex.: item já gasto) */ }
+    this.loaded = true;
+    const active = this.activeId ? chars.find((c) => heroId(c) === this.activeId) : undefined;
+    const report = active ? advance(active, Date.now()) : null;
+    for (const op of this.pending) {
+      try { op(chars); } catch { /* não vale mais no save novo (ex.: item já gasto) */ }
     }
-    this.set({ state, awayReport: showAway ? this.worthShowing(report) ?? this.snap.awayReport : this.snap.awayReport });
+    this.chars = chars;
+    const now = this.activeId ? chars.find((c) => heroId(c) === this.activeId) : undefined;
+    if (this.activeId && !now) this.activeId = null; // excluído em outro aparelho
+    this.set({
+      chars,
+      state: now ? clone(now) : null,
+      picking: !now,
+      awayReport: showAway && report ? this.worthShowing(report) ?? this.snap.awayReport : this.snap.awayReport,
+    });
     this.saveCloudCache();
   }
 
@@ -331,20 +434,19 @@ export class GameClient {
     if (this.pushing) return this.pushing;
     this.pushing = (async () => {
       try {
-        const state = this.snap.state;
-        if (!state || this.snap.session?.kind !== 'cloud') return;
+        if (!this.loaded || this.snap.session?.kind !== 'cloud') return;
         const auth = await this.cloudAuth();
         if (!auth) return;
         const sent = this.pending.length;
-        const r = await this.cloud!.push(auth, state, this.rev);
+        const r = await this.cloud!.push<unknown>(auth, toSave(this.allChars()), this.rev);
         if (this.snap.session?.kind !== 'cloud' || this.snap.session.auth.userId !== auth.userId) return; // saiu enquanto gravava
         if (r.ok) {
           this.rev = r.rev;
           this.pending = this.pending.slice(sent);
-        } else if (r.state && isGameState(r.state)) {
+        } else if (r.state && mergeRemote(r.state, this.allChars())) {
           const before = activityKey(this.snap.state);
-          this.adoptCloud(r.state, r.rev, false);
-          if (this.pending.length) this.schedulePush();
+          this.adoptCloud(mergeRemote(r.state, this.allChars())!, r.rev, false);
+          if (this.pending.length || !isRosterSave(r.state)) this.schedulePush();
           else if (activityKey(this.snap.state) !== before) this.set({ notice: 'Progresso atualizado com o de outro aparelho.' });
         } else {
           this.rev = r.rev; // save sumiu da nuvem: grava de novo na próxima
@@ -365,16 +467,20 @@ export class GameClient {
     this.pushTimer = window.setTimeout(() => { void this.pushCloud(); }, 1500);
   }
 
-  private readCloudCache(uid: string): { rev: number; state: GameState } | null {
-    try {
-      const c = JSON.parse(local.getItem(cloudCacheKey(uid)) ?? 'null');
-      return c && typeof c.rev === 'number' && isGameState(c.state) ? c : null;
-    } catch { return null; }
+  private readCloudCache(uid: string): { rev: number; chars: GameState[] } | null {
+    for (const key of [cloudCacheKey(uid), oldCloudCacheKey(uid)]) {
+      try {
+        const c = JSON.parse(local.getItem(key) ?? 'null');
+        const chars = c && typeof c.rev === 'number' ? readChars(c.chars ? { roster: 1, chars: c.chars } : c.state) : null;
+        if (chars) return { rev: c.rev, chars };
+      } catch { /* cópia estragada */ }
+    }
+    return null;
   }
 
   private saveCloudCache() {
     const s = this.snap.session;
-    if (s?.kind === 'cloud' && this.snap.state) local.setItem(cloudCacheKey(s.auth.userId), JSON.stringify({ rev: this.rev, state: this.snap.state }));
+    if (s?.kind === 'cloud' && this.loaded) local.setItem(cloudCacheKey(s.auth.userId), JSON.stringify({ rev: this.rev, chars: this.allChars() }));
   }
 
   // ---------- jogo ----------
@@ -416,7 +522,13 @@ export class GameClient {
     }
     this.set({ state: next, error: null });
     if (s.kind === 'guest') { this.saveGuest(); return; }
-    if (s.kind === 'cloud') { this.pending.push(cmd); this.saveCloudCache(); this.schedulePush(); return; }
+    if (s.kind === 'cloud') {
+      const id = this.activeId;
+      this.pending.push((chars) => { const c = chars.find((x) => heroId(x) === id); if (c) step(c, Date.now(), cmd); });
+      this.saveCloudCache();
+      this.schedulePush();
+      return;
+    }
     try {
       this.applyServer(await api<ServerPlay>('/api/command', s.token, { cmd }), false);
     } catch (e) {
@@ -432,6 +544,17 @@ export class GameClient {
 }
 
 export const client = new GameClient();
+
+/** Personagens sem conta deste aparelho (lista nova ou o save antigo de um personagem só). */
+function readGuestChars(): GameState[] {
+  for (const key of [GUEST_ROSTER_KEY, GUEST_KEY]) {
+    try {
+      const chars = readChars(JSON.parse(local.getItem(key) ?? 'null'));
+      if (chars) return chars;
+    } catch { /* save estragado */ }
+  }
+  return [];
+}
 
 /** structuredClone não existe em alguns navegadores embutidos antigos: o estado é JSON puro, então JSON serve. */
 function clone<T>(v: T): T {

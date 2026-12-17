@@ -108,3 +108,11 @@ html[data-docs-theme="dark"] .login-box button.secondary { background: transpare
 html[data-docs-theme="dark"] .login-box .error { color: #f85149; }
 html[data-docs-theme="dark"] .chooser-btns button { background: #21262d; border-color: #3d444d; color: #e6edf3; }
 html[data-docs-theme="dark"] .chooser-btns button:first-child { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+
+/* Lista de instâncias (personagens) */
+.docs-chars .docs-chars-box { max-width: 720px; }
+.docs-chars table { margin: 8px 0 4px; }
+.docs-chars h2 { margin-top: 22px; }
+.docs-chars select { display: block; margin-top: 4px; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px; background: inherit; color: inherit; }
+html[data-docs-theme="dark"] .docs-chars .login-box, html[data-docs-theme="dark"] .docs-chars input, html[data-docs-theme="dark"] .docs-chars select { border-color: #3d444d; background: #0d1117; color: #e6edf3; }
+html[data-docs-theme="dark"] .docs-chars th, html[data-docs-theme="dark"] .docs-chars td { border-bottom-color: #3d444d; }

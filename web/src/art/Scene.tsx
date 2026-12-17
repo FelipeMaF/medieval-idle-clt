@@ -1,3 +1,4 @@
+import type { Hero as HeroDef } from '@codex/core';
 import { useEffect, useRef } from 'react';
 
 /**
@@ -135,8 +136,12 @@ const OUTFITS: Record<Outfit, OutfitDef> = {
   clerigo: { cape: '#6fa0c8', torso: '#ece6d6', trim: '#d9a441', belt: '#b08a3a', buckle: '#f6dc7a', arm: '#ece6d6', armBack: '#d4cdbb', legs: '#cfc6b0', boots: '#8a6a3a', robe: '#e4dcc8', head: 'circlet', headColor: '#d9a441' },
 };
 
-function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro' }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; outfit?: Outfit }) {
+function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro', hero }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; outfit?: Outfit; hero?: HeroDef }) {
   const o = OUTFITS[outfit];
+  const skin = hero?.look.skin ?? '#e0b48a';
+  const hairColor = hero ? hero.look.hairColor : outfit === 'mago' ? '#d8d4cc' : '#3b2516';
+  const bald = hero?.look.hair === 'careca';
+  const bearded = hero ? hero.look.beard !== 'nenhuma' && hero.look.beard !== 'porfazer' : true;
   const strike = tool ? STRIKE[tool] : undefined;
   return (
     <g className={`hero outfit-${outfit} ${working ? 'working' : ''} anim-${anim}${strike ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
@@ -165,9 +170,9 @@ function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro'
         {/* aljava nas costas do arqueiro */}
         {outfit === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
         <g className="layer-head">
-          <circle cx={0} cy={-172} r={24} fill="#e0b48a" />
-          {o.head !== 'hood' && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={outfit === 'mago' ? '#d8d4cc' : '#3b2516'} />}
-          <path d={outfit === 'mago' ? 'M-16 -160 Q0 -128 16 -160 L12 -152 Q0 -138 -12 -152 Z' : 'M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z'} fill={outfit === 'mago' ? '#d8d4cc' : '#3b2516'} />
+          <circle cx={0} cy={-172} r={24} fill={skin} />
+          {o.head !== 'hood' && !bald && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={hairColor} />}
+          {bearded && <path d={outfit === 'mago' ? 'M-16 -160 Q0 -128 16 -160 L12 -152 Q0 -138 -12 -152 Z' : 'M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z'} fill={hairColor} />}
           <circle cx={12} cy={-176} r={2.6} fill="#2a1e15" />
           {o.head === 'hat' && <g fill={o.headColor}><ellipse cx={0} cy={-192} rx={36} ry={8} /><path d="M-20 -194 Q-6 -230 6 -258 Q14 -232 22 -194 Z" /><path d="M-20 -198 h42 v5 h-42 Z" fill="#d9a441" /></g>}
           {o.head === 'hood' && <path d="M-28 -168 Q-30 -206 0 -204 Q30 -206 28 -172 Q24 -190 8 -192 Q-14 -192 -20 -170 L-30 -150 Z" fill={o.headColor} />}
@@ -176,7 +181,7 @@ function Hero({ tool, working, anim, x = 640, flip = false, outfit = 'guerreiro'
         {/* braço da frente + arma ou ferramenta */}
         <g className="arm" style={{ transformOrigin: '28px -136px' }}>
           <rect x={22} y={-142} width={16} height={60} rx={8} fill={o.arm} />
-          <circle cx={30} cy={-80} r={9} fill="#e0b48a" />
+          <circle cx={30} cy={-80} r={9} fill={skin} />
           <g transform={`translate(30 -80) rotate(${strike ? 90 : 0})`}><g className="tool">{toolShape(tool)}</g></g>
         </g>
       </g>
@@ -742,9 +747,11 @@ export interface SceneProps {
   hens?: number;
   /** Roupa e classe do herói (na caçada, a da especialização em uso). */
   outfit?: Outfit;
+  /** Personagem escolhido: pele, cabelo e barba do herói na cena. */
+  hero?: HeroDef;
 }
 
-export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outfit = 'guerreiro' }: SceneProps) {
+export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outfit = 'guerreiro', hero }: SceneProps) {
   const ranged = scene === 'cacada' && (outfit === 'mago' || outfit === 'arqueiro' || outfit === 'clerigo');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -808,8 +815,8 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outf
 
         <g className="layer l4">
           {scene !== 'fazenda' && (swimming
-            ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} /></g>
-            : <Hero tool={tool} working={working} anim={anim} outfit={outfit} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
+            ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} hero={hero} /></g>
+            : <Hero tool={tool} working={working} anim={anim} outfit={outfit} hero={hero} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
           {scene === 'vila' && <VilaFront />}
           {MOTES.map((m, i) => (
             <circle key={i} className="mote" cx={m.x} cy={m.y} r={2.5} style={{ animationDuration: `${m.d}s`, animationDelay: `${m.delay}s` }} />

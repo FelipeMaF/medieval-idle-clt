@@ -6,6 +6,7 @@ import { GameScene } from './art/Scene.tsx';
 import { useDisguise, type Page, type Prefs, type Skin } from './disguise.ts';
 import { ArtSkin } from './art/ArtSkin.tsx';
 import { DocsSkin } from './docs/DocsSkin.tsx';
+import { ArtCharacters, DocsCharacters } from './Characters.tsx';
 import './docs/docs.css';
 import './art/art.css';
 
@@ -22,6 +23,8 @@ export interface SkinProps {
   dismissReport: () => void;
   dismissError: () => void;
   dismissNotice: () => void;
+  /** Volta para a tela de personagens. null quando não há (modo servidor). */
+  switchCharacter: (() => void) | null;
 }
 
 export default function App() {
@@ -35,6 +38,10 @@ export default function App() {
   if (!snap.session) {
     if (!CLOUD) return <Login error={snap.error} skin={d.skin} />;
     return d.skin === 'art' ? <ArtLogin error={snap.error} /> : <CloudLogin error={snap.error} skin={d.skin} />;
+  }
+  if (snap.picking && snap.chars) {
+    const cp = { chars: snap.chars, guest: snap.session.kind === 'guest', offline: snap.offline, notice: snap.notice, dismissNotice: () => client.dismissNotice() };
+    return d.skin === 'art' ? <ArtCharacters {...cp} /> : <DocsCharacters {...cp} skin={d.skin} />;
   }
   if (!snap.state) {
     return d.skin === 'art'
@@ -54,6 +61,7 @@ export default function App() {
     dismissReport: () => client.dismissReport(),
     dismissError: () => client.dismissError(),
     dismissNotice: () => client.dismissNotice(),
+    switchCharacter: snap.chars ? () => client.leaveToCharacters() : null,
   };
   return d.skin === 'docs' ? <DocsSkin {...props} /> : <ArtSkin {...props} />;
 }

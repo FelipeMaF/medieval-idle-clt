@@ -5,6 +5,7 @@ import { groupOf, groupMembers,
 } from './data.ts';
 import { marketListings } from './market.ts';
 import { MAIN_QUESTS, dailyQuests, dayIndex, goalTarget, type QuestDef } from './quests.ts';
+import type { Hero } from './hero.ts';
 
 // ---------- XP e níveis ----------
 
@@ -89,6 +90,8 @@ export interface GameState {
   farm: Record<string, FarmState>;
   /** Stamina: gasta no treino de perícias, volta com o tempo. */
   stamina: number;
+  /** Personagem dono deste save (nome, raça e aparência). Saves antigos não têm. */
+  hero?: Hero;
 }
 
 export interface FarmState { animals: number; progressMs: number; hungry: boolean }

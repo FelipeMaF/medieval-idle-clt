@@ -9,6 +9,7 @@ import {
 import { client } from '../client.ts';
 import { MOBILE } from '../disguise.ts';
 import { GameScene, type SceneProps } from './Scene.tsx';
+import { Portrait } from './Portrait.tsx';
 
 /** Modo jogo: painéis, ícones e cor. Lê o mesmo estado do modo docs. */
 export function ArtSkin(p: SkinProps) {
@@ -26,7 +27,11 @@ export function ArtSkin(p: SkinProps) {
     <div className="art">
       <header className="art-top">
         <button className="art-burger" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
-        <div className="art-logo"><span className="hide-sm">Projeto Codex</span></div>
+        {state.hero && p.switchCharacter
+          ? <button type="button" className="art-hero-chip" onClick={p.switchCharacter} title="Trocar personagem">
+              <Portrait race={state.hero.race} sex={state.hero.sex} look={state.hero.look} size={34} zoom /><span className="hide-sm">{state.hero.name}</span>
+            </button>
+          : <div className="art-logo"><span className="hide-sm">Projeto Codex</span></div>}
         <div className="art-stat" title="Prata"><Coin /> {num(state.silver)}</div>
         <div className="art-stat" title="Nível total">⭐ {num(totalLevel(state))}</div>
         <div className="art-stat" title="Vida">❤️ {num(hpInfo(state).hp)}/{num(hpInfo(state).max)}</div>
@@ -64,13 +69,14 @@ export function ArtSkin(p: SkinProps) {
           <SideItem active={p.page.name === 'fazenda'} onClick={() => go({ name: 'fazenda' })} icon="🌻" label="Fazenda" />
           <SideItem active={p.page.name === 'dungeons'} onClick={() => go({ name: 'dungeons' })} icon="🗝️" label="Dungeons" />
           <div className="art-side-title">Conta</div>
+          {p.switchCharacter && <SideItem active={false} onClick={() => { setMenuOpen(false); p.switchCharacter!(); }} icon="👥" label="Trocar personagem" />}
           <SideItem active={p.page.name === 'config'} onClick={() => go({ name: 'config' })} icon="⚙️" label="Configurações" />
           <div className="art-side-soon">Clã e Ranking: em breve</div>
         </nav>
 
         <main className="art-main">
           {p.prefs.villageScene
-            ? <div className="stage"><GameScene {...sceneFor(p)} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
+            ? <div className="stage"><GameScene {...sceneFor(p)} hero={state.hero} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
             : null}
           <ActivityBar {...p} />
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
@@ -672,7 +678,10 @@ function ConfigPage(p: SkinProps) {
         : s.kind === 'cloud' ? `Conta: ${s.auth.email} (sincronizada entre aparelhos)`
         : 'Sem conta: o progresso fica só neste aparelho.'}</p>
       {s.kind === 'guest' && CLOUD && <p className="muted small">Crie uma conta para jogar em outro navegador ou no celular. Se a conta for nova, ela começa com este progresso.</p>}
-      <button className="art-btn ghost" onClick={p.logout}>{s.kind === 'guest' && CLOUD ? 'Entrar ou criar conta' : 'Sair'}</button>
+      <div className="art-actions">
+        {p.switchCharacter && <button className="art-btn ghost" onClick={p.switchCharacter}>Trocar personagem</button>}
+        <button className="art-btn ghost" onClick={p.logout}>{s.kind === 'guest' && CLOUD ? 'Entrar ou criar conta' : 'Sair'}</button>
+      </div>
     </section>
   );
 }

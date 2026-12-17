@@ -53,6 +53,7 @@ export function DocsSkin(p: SkinProps) {
     <div className="docs">
       <header className="docs-top">
         <span className="docs-brand">Codex Docs</span>
+        {p.switchCharacter && state.hero && <a href="#" className="docs-top-meta" title="Trocar instância" onClick={(e) => { e.preventDefault(); p.switchCharacter!(); }}>{state.hero.name}</a>}
         <span className="docs-top-meta">Créditos: {num(state.silver)}</span>
         <span className="docs-top-meta hide-sm">Build total: {num(totalLevel(state))}</span>
         <span className="docs-top-meta hide-sm">Cota: {staminaInfo(state).value}/{staminaInfo(state).max}</span>
@@ -447,6 +448,7 @@ function ConfigPage(p: SkinProps) {
       <label className="check"><input type="checkbox" checked={p.prefs.hideOnLeave} onChange={(e) => p.setPrefs({ ...p.prefs, hideOnLeave: e.target.checked })} /> Restaurar esta visualização ao sair</label>
       <p>Sessão: {s.kind === 'online' ? <code>{s.username}</code> : s.kind === 'cloud' ? <code>{s.auth.email}</code> : 'local'}.{' '}
         <Exec label={s.kind === 'guest' && CLOUD ? 'Autenticar' : 'Encerrar sessão'} onClick={p.logout} /></p>
+      {p.switchCharacter && <p>Instância: <code>{p.snap.state.hero?.name ?? 'worker-01'}</code>. <Exec label="Trocar instância" onClick={p.switchCharacter} /></p>}
     </article>
   );
 }
