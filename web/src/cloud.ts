@@ -112,7 +112,11 @@ export class Cloud {
   async fromRedirect(hash: string): Promise<CloudAuth | null> {
     const q = new URLSearchParams(hash.replace(/^#/, ''));
     const err = q.get('error_description') ?? q.get('error');
-    if (err) throw new CloudError(400, translate(err.replace(/\+/g, ' ')));
+    if (err) {
+      let text = err.replace(/\+/g, ' ');
+      try { text = decodeURIComponent(text); } catch { /* já estava legível */ }
+      throw new CloudError(400, translate(text));
+    }
     const access = q.get('access_token');
     const refresh = q.get('refresh_token');
     if (!access || !refresh || q.get('type') === 'recovery') return null;

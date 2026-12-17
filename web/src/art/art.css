@@ -350,3 +350,28 @@
 .scene .shot.bolt { --dx: 200px; --dy: 80px; }
 .scene .shot.arrow { --dx: 200px; --dy: 30px; }
 @keyframes shot { 0%, 44% { opacity: 0; transform: translate(0, 0); } 45% { opacity: 1; transform: translate(0, 0); } 55% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 56%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+
+/* ---------- Entrada do modo Normal ---------- */
+.art-login { position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; overflow: hidden; }
+.art-login-scene { position: absolute; inset: 0; opacity: .55; filter: saturate(.9); }
+.art-login-scene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(18,13,8,.35), rgba(18,13,8,.9) 75%); }
+.art-login-box { position: relative; z-index: 1; width: min(400px, 100%); display: flex; flex-direction: column; gap: 10px;
+  background: linear-gradient(#2a1f14f2, #1b140cf2); border: 2px solid #6b4f2a; border-radius: 14px; padding: 26px 26px 20px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 4px #3d2f20, 0 18px 50px rgba(0,0,0,.6); }
+.art-login-crest { align-self: center; font-size: 34px; width: 62px; height: 62px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: radial-gradient(#4a3520, #2a1d10); border: 2px solid var(--gold); margin-top: -4px; }
+.art-login-title { margin: 2px 0 0; text-align: center; font-family: Georgia, 'Times New Roman', serif; color: var(--gold); font-size: 28px; letter-spacing: .03em;
+  text-shadow: 0 2px 0 #000; }
+.art-login-sub { margin: 0 0 6px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.art-login label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.art-login input { background: #120d08; border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 10px 12px; font-size: 15px; }
+.art-login input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px #f2c14e33; }
+.art-login-google { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #f3e9d8; color: #1d150d; border-color: #f3e9d8; font-weight: 600; padding: 10px; }
+.art-login-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 4px 0; }
+.art-login-or::before, .art-login-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.art-login-row { display: flex; gap: 8px; margin-top: 4px; }
+.art-login-row .art-btn { flex: 1; padding: 10px; }
+.art-login-error { margin: 0; color: #f08a6c; font-size: 14px; }
+.art-login-info { margin: 0; color: var(--green); font-size: 14px; }
+.art-login-links { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.art-login-links a { color: var(--gold); }

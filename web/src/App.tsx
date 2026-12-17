@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import type { Command } from '@codex/core';
 import { client, type Snapshot } from './client.ts';
 import { CLOUD } from './cloud.ts';
+import { GameScene } from './art/Scene.tsx';
 import { useDisguise, type Page, type Prefs, type Skin } from './disguise.ts';
 import { ArtSkin } from './art/ArtSkin.tsx';
 import { DocsSkin } from './docs/DocsSkin.tsx';
@@ -29,9 +30,17 @@ export default function App() {
 
   const recovery = readRecoveryToken();
   if (recovery) return <NewPassword token={recovery} />;
-  if (!snap.session) return CLOUD ? <CloudLogin error={snap.error} skin={d.skin} /> : <Login error={snap.error} skin={d.skin} />;
-  if (!snap.state) return <div className="docs login" data-skin={d.skin}><div className="login-box"><h1>Codex Docs</h1><p className="muted">Carregando…</p></div></div>;
+  // Primeiro o modo (Normal ou Docs); depois a entrada com a cara do modo escolhido.
   if (!d.chosen) return <ModeChooser choose={d.choose} alwaysDocs={(v) => d.setPrefs({ ...d.prefs, alwaysDocs: v })} />;
+  if (!snap.session) {
+    if (!CLOUD) return <Login error={snap.error} skin={d.skin} />;
+    return d.skin === 'art' ? <ArtLogin error={snap.error} /> : <CloudLogin error={snap.error} skin={d.skin} />;
+  }
+  if (!snap.state) {
+    return d.skin === 'art'
+      ? <div className="art art-login"><div className="art-login-box"><h1 className="art-login-title">Medieval Idle CLT</h1><p className="muted">Carregando…</p></div></div>
+      : <div className="docs login" data-skin={d.skin}><div className="login-box"><h1>Codex Docs</h1><p className="muted">Carregando…</p></div></div>;
+  }
 
   const props: SkinProps = {
     snap: snap as SkinProps['snap'],
@@ -85,8 +94,8 @@ function Login({ error, skin }: { error: string | null; skin: Skin }) {
   );
 }
 
-/** Entrada com conta na nuvem (e-mail e senha). Mesmo visual discreto de portal de documentação. */
-function CloudLogin({ error, skin }: { error: string | null; skin: Skin }) {
+/** Estado e ações da entrada com conta na nuvem, usados pelas duas telas (Docs e Normal). */
+function useCloudLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -118,6 +127,52 @@ function CloudLogin({ error, skin }: { error: string | null; skin: Skin }) {
     await client.recoverPassword(email.trim());
     return 'Se houver conta com esse e-mail, enviamos um link para criar uma senha nova.';
   });
+  const google = () => { setBusy(true); client.loginGoogle(); };
+  return { email, setEmail, password, setPassword, busy, msg, info, submit, forgot, google };
+}
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
+  );
+}
+
+/** Entrada do modo Normal: tela temática do jogo, com a vila animada ao fundo. */
+function ArtLogin({ error }: { error: string | null }) {
+  const f = useCloudLogin();
+  const err = f.msg ?? error;
+  return (
+    <div className="art art-login">
+      <div className="art-login-scene" aria-hidden="true">
+        <GameScene scene="vila" tool={null} anim="hold" working={false} />
+      </div>
+      <form className="art-login-box" onSubmit={(e) => f.submit(e, false)}>
+        <div className="art-login-crest" aria-hidden="true">⚔️</div>
+        <h1 className="art-login-title">Medieval Idle CLT</h1>
+        <p className="art-login-sub">Colete, crie e cace enquanto o expediente passa. Sua conta guarda o progresso no navegador e no celular.</p>
+        <button type="button" className="art-btn art-login-google" disabled={f.busy} onClick={f.google}><GoogleIcon /> Entrar com Google</button>
+        <div className="art-login-or"><span>ou com e-mail</span></div>
+        <label>E-mail<input type="email" value={f.email} onChange={(e) => f.setEmail(e.target.value)} autoComplete="email" inputMode="email" /></label>
+        <label>Senha<input type="password" value={f.password} onChange={(e) => f.setPassword(e.target.value)} autoComplete="current-password" /></label>
+        {err && <p className="art-login-error">{err}</p>}
+        {f.info && <p className="art-login-info">{f.info}</p>}
+        <div className="art-login-row">
+          <button type="submit" className="art-btn" disabled={f.busy}>Entrar</button>
+          <button type="button" className="art-btn ghost" disabled={f.busy} onClick={() => f.submit(null, true)}>Criar conta</button>
+        </div>
+        <p className="art-login-links">
+          <a href="#" onClick={(e) => { e.preventDefault(); f.forgot(); }}>Esqueci a senha</a>
+          {' · '}
+          <a href="#" onClick={(e) => { e.preventDefault(); client.playAsGuest(); }}>Jogar sem conta</a>
+        </p>
+      </form>
+    </div>
+  );
+}
+
+/** Entrada do modo Docs (com conta na nuvem): visual discreto de portal de documentação. */
+function CloudLogin({ error, skin }: { error: string | null; skin: Skin }) {
+  const { email, setEmail, password, setPassword, busy, msg, info, submit, forgot, google } = useCloudLogin();
 
   return (
     <div className="docs login" data-skin={skin}>
@@ -133,8 +188,8 @@ function CloudLogin({ error, skin }: { error: string | null; skin: Skin }) {
           <button type="button" className="secondary" disabled={busy} onClick={() => submit(null, true)}>Criar conta</button>
         </div>
         <div className="row">
-          <button type="button" className="secondary google" disabled={busy} onClick={() => { setBusy(true); client.loginGoogle(); }}>
-            <svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
+          <button type="button" className="secondary google" disabled={busy} onClick={google}>
+            <GoogleIcon />
             Entrar com Google
           </button>
         </div>
