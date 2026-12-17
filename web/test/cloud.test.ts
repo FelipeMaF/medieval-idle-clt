@@ -50,4 +50,15 @@ describe('cloud', () => {
     body = { id: 'u1', identities: [] };
     await expect(c.signUp('a@b.com', 'segredo1')).rejects.toThrow('já tem conta');
   });
+
+  it('entrar com Google: endereço de ida e leitura do retorno', async () => {
+    const { f, calls } = fake(() => [200, { id: 'u9', email: 'g@gmail.com' }]);
+    const c = new Cloud(cfg, f);
+    expect(c.googleUrl('https://site/jogo/')).toBe('https://x.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fsite%2Fjogo%2F');
+    const auth = await c.fromRedirect('#access_token=at9&expires_in=3600&refresh_token=rt9&token_type=bearer');
+    expect(auth).toMatchObject({ accessToken: 'at9', refreshToken: 'rt9', userId: 'u9', email: 'g@gmail.com' });
+    expect(calls[0].url).toBe('https://x.supabase.co/auth/v1/user');
+    expect(await c.fromRedirect('#access_token=a&refresh_token=b&type=recovery')).toBeNull();
+    await expect(c.fromRedirect('#error=access_denied&error_description=Usuário+cancelou')).rejects.toThrow('Usuário cancelou');
+  });
 });

@@ -39,6 +39,10 @@ Preparar o projeto no Supabase (uma vez):
 6. No GitHub: Settings → Secrets and variables → Actions → aba Variables: criar `SUPABASE_URL` e
    `SUPABASE_PUBLISHABLE_KEY`. O workflow do Pages usa as duas no build.
 
+Entrar com Google (opcional): no Google Cloud Console criar um cliente OAuth "Aplicativo da Web" com origem
+`https://<usuario>.github.io` e URI de redirecionamento `https://<projeto>.supabase.co/auth/v1/callback`;
+colar o Client ID e o Client secret em Supabase → Authentication → Sign In / Providers → Google e ativar.
+
 Para testar local: `VITE_SUPABASE_URL=... VITE_SUPABASE_ANON_KEY=... npm run dev:web`.
 A chave publicável pode ficar no site: quem protege os saves são as regras do banco (cada conta só lê o próprio save
 e só grava pela função `push_save`).

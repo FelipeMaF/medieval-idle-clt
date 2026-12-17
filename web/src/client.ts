@@ -73,6 +73,10 @@ export class GameClient {
   diag = { ticks: 0, tickError: '', commandError: '', lastCommand: '' };
 
   constructor() {
+    if (this.cloud && /[#&](access_token|error)=/.test(location.hash) && !location.hash.includes('type=recovery')) {
+      void this.finishGoogle();
+      return;
+    }
     const raw = local.getItem(SESSION_KEY) ?? (DEMO && !CLOUD ? JSON.stringify({ kind: 'guest' }) : null);
     if (raw) {
       try {
@@ -113,6 +117,25 @@ export class GameClient {
     local.setItem(SESSION_KEY, JSON.stringify(session));
     this.start(session);
     return 'ok';
+  }
+
+  /** Vai para o Google; ao voltar, finishGoogle termina a entrada. */
+  loginGoogle() {
+    location.assign(this.cloud!.googleUrl(location.origin + import.meta.env.BASE_URL));
+  }
+
+  private async finishGoogle() {
+    const hash = location.hash;
+    history.replaceState(null, '', location.pathname + location.search); // tira o token do endereço
+    try {
+      const auth = await this.cloud!.fromRedirect(hash);
+      if (!auth) return;
+      const session: Session = { kind: 'cloud', auth };
+      local.setItem(SESSION_KEY, JSON.stringify(session));
+      this.start(session);
+    } catch (e) {
+      this.set({ error: e instanceof TypeError ? 'Sem conexão. Tente de novo.' : `Não deu para entrar com Google: ${(e as Error).message}` });
+    }
   }
 
   async recoverPassword(email: string) {

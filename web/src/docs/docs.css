@@ -70,3 +70,5 @@ html[data-skin="art"] body { background: #120d08; }
 .chooser-btns button:first-child { background: #1f6feb; border-color: #1f6feb; color: #fff; }
 .chooser-btns button:hover { filter: brightness(.96); }
 .chooser-check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 10px; }
+
+.login-box .google { display: inline-flex; align-items: center; gap: 8px; }
