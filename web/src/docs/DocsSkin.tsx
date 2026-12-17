@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PERICIAS, type PericiaId, goalDocsText, CRAFT_SKILLS, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
+import { CLOUD } from '../cloud.ts';
 import type { Page } from '../disguise.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
@@ -67,6 +68,7 @@ export function DocsSkin(p: SkinProps) {
           {p.snap.events[0] && Date.now() - p.snap.events[0].at < 60_000 && (
             <p className="docs-note">Changelog: {SKILLS[p.snap.events[0].skill].docsName} versão {p.snap.events[0].level} publicada.</p>
           )}
+          {p.snap.notice && <p className="docs-note">{p.snap.notice} <a href="#" onClick={(e) => { e.preventDefault(); p.dismissNotice(); }}>[fechar]</a></p>}
           {p.snap.error && <p className="docs-note warn">Erro: {p.snap.error} <a href="#" onClick={(e) => { e.preventDefault(); p.dismissError(); }}>[fechar]</a></p>}
           {note && <p className="docs-note">{note}</p>}
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
@@ -440,7 +442,8 @@ function ConfigPage(p: SkinProps) {
       <h1>Configuração</h1>
       <label className="check"><input type="checkbox" checked={p.prefs.alwaysDocs} onChange={(e) => p.setPrefs({ ...p.prefs, alwaysDocs: e.target.checked })} /> Abrir sempre nesta visualização</label>
       <label className="check"><input type="checkbox" checked={p.prefs.hideOnLeave} onChange={(e) => p.setPrefs({ ...p.prefs, hideOnLeave: e.target.checked })} /> Restaurar esta visualização ao sair</label>
-      <p>Sessão: {s.kind === 'online' ? <code>{s.username}</code> : 'local'}. <Exec label="Encerrar sessão" onClick={p.logout} /></p>
+      <p>Sessão: {s.kind === 'online' ? <code>{s.username}</code> : s.kind === 'cloud' ? <code>{s.auth.email}</code> : 'local'}.{' '}
+        <Exec label={s.kind === 'guest' && CLOUD ? 'Autenticar' : 'Encerrar sessão'} onClick={p.logout} /></p>
     </article>
   );
 }

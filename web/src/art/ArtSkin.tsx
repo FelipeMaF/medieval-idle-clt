@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
+import { CLOUD } from '../cloud.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
   inputLabel, activityQuests, staminaInfo, trainRows, dungeonsFor, dungeonsView, craftVerb, farmView, questGo, BAG_CAPACITY, BASIC_WEAPON, bagCount, craftRows, gearStatText, gearView, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
@@ -77,6 +78,7 @@ export function ArtSkin(p: SkinProps) {
           )}
           {note && <div className="art-banner info" onClick={() => setNote(null)}>🧭 {note}</div>}
           {p.snap.offline && <div className="art-banner warn">Sem conexão com o servidor. Tentando de novo…</div>}
+          {p.snap.notice && <div className="art-banner" onClick={p.dismissNotice}>{p.snap.notice} <span className="muted">(tocar para fechar)</span></div>}
           {p.snap.error && <div className="art-banner warn" onClick={p.dismissError}>{p.snap.error} <span className="muted">(tocar para fechar)</span></div>}
           {p.page.name === 'habilidades' && <GatherPage {...p} skill={p.page.skill} />}
           {p.page.name === 'producao' && <CraftPage {...p} skill={p.page.skill} />}
@@ -666,8 +668,11 @@ function ConfigPage(p: SkinProps) {
       {MOBILE ? <p className="muted">No celular o jogo abre sempre no modo jogo.</p> : <p className="muted">Trocar de modo: botão 📄 no topo ou Esc duas vezes.</p>}
       <p className="muted small">Versão do protótipo: {__BUILD__}</p>
       <Diagnostics state={p.snap.state} />
-      <p>{s.kind === 'online' ? `Conta: ${s.username} (sincronizada entre aparelhos)` : 'Sem conta: o progresso fica só neste aparelho.'}</p>
-      <button className="art-btn ghost" onClick={p.logout}>Sair</button>
+      <p>{s.kind === 'online' ? `Conta: ${s.username} (sincronizada entre aparelhos)`
+        : s.kind === 'cloud' ? `Conta: ${s.auth.email} (sincronizada entre aparelhos)`
+        : 'Sem conta: o progresso fica só neste aparelho.'}</p>
+      {s.kind === 'guest' && CLOUD && <p className="muted small">Crie uma conta para jogar em outro navegador ou no celular. Se a conta for nova, ela começa com este progresso.</p>}
+      <button className="art-btn ghost" onClick={p.logout}>{s.kind === 'guest' && CLOUD ? 'Entrar ou criar conta' : 'Sair'}</button>
     </section>
   );
 }

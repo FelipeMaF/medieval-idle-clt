@@ -25,10 +25,13 @@ jobs:
           cache: npm
       - run: npm ci --legacy-peer-deps
       - run: npm test
-      - name: Build do app web (modo sem conta)
+      - name: Build do app web
         working-directory: web
         env:
           VITE_DEMO: '1'
+          # Login e save na nuvem (Supabase). Sem estas variáveis do repositório, o site fica só no modo sem conta.
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           npx tsc -b
           npx vite build --base=/${{ github.event.repository.name }}/

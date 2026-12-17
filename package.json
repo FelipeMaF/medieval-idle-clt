@@ -2,9 +2,13 @@
   "name": "codex",
   "private": true,
   "type": "module",
-  "workspaces": ["core", "web", "server"],
+  "workspaces": [
+    "core",
+    "web",
+    "server"
+  ],
   "scripts": {
-    "test": "npm run test -w core && npm run test -w server",
+    "test": "npm run test -w core && npm run test -w server && npm run test -w web",
     "dev:web": "npm run dev -w web",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w web",
