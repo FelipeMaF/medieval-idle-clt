@@ -1,4 +1,8 @@
-import type { Hero as HeroDef } from '@codex/core';
+import type { Hero as HeroDef, HeroLook } from '@codex/core';
+import { PortraitLayers } from './Portrait.tsx';
+import { defaultLook } from './looks.ts';
+
+const DEFAULT_LOOK: HeroLook = defaultLook('humano', 'masculino');
 import { useEffect, useRef } from 'react';
 
 /**
@@ -152,14 +156,10 @@ function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: {
   const strike = tool ? STRIKE[tool] : undefined;
   const skin = hero?.look.skin ?? '#e0b48a';
   const skinDark = darkenHex(skin, 0.15);
-  const hairColor = hero ? hero.look.hairColor : '#3b2516';
-  const bald = hero?.look.hair === 'careca';
-  const bearded = hero ? hero.look.beard !== 'nenhuma' && hero.look.beard !== 'porfazer' : false;
   const fem = hero?.sex === 'feminino';
   const { capacete: helm, peitoral: chest, luvas: gloves, botas: boots } = gear;
   const c = chest && setColors(chest);
   const robe = chest && (chest.set === 'mago' || chest.set === 'clerigo');
-  const hidesHair = helm?.set === 'arqueiro';
   return (
     <g className={`hero ${working ? 'working' : ''} anim-${anim}${strike ? ' strike' : ''}`} transform={`translate(${x} 700) scale(${flip ? -1.3 : 1.3} 1.3)`}
       style={strike ? { ['--a2' as string]: `${strike.arm}deg`, ['--w2' as string]: `${strike.wrist}deg` } : undefined}>
@@ -196,10 +196,10 @@ function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: {
         {gloves && <rect x={-42} y={-102} width={16} height={22} rx={6} fill={darkenHex(setColors(gloves).main, 0.15)} />}
         {chest?.set === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
         <g className="layer-head">
-          <circle cx={0} cy={-172} r={24} fill={skin} />
-          {!hidesHair && !bald && helm?.set !== 'mago' && <path d="M-25 -176 Q-22 -204 2 -200 Q26 -200 25 -178 Q14 -190 -4 -186 Q-16 -184 -25 -176 Z" fill={hairColor} />}
-          {bearded && <path d="M-14 -160 Q0 -146 14 -160 L12 -152 Q0 -140 -12 -152 Z" fill={hairColor} />}
-          <circle cx={12} cy={-176} r={2.6} fill="#2a1e15" />
+          {/* a mesma cabeça do retrato criado (de frente), em escala */}
+          <g transform="translate(0 -176) scale(0.6) translate(-100 -106)">
+            <PortraitLayers race={hero?.race ?? 'humano'} sex={hero?.sex ?? 'masculino'} look={hero?.look ?? DEFAULT_LOOK} headOnly />
+          </g>
           {helm && <Helm p={helm} />}
         </g>
         {/* braço da frente + arma ou ferramenta */}
@@ -249,13 +249,13 @@ function Helm({ p }: { p: WornPiece }) {
   const c = setColors(p);
   switch (p.set) {
     case 'mago':
-      return <g className="piece helm set-mago" fill={c.dark}><ellipse cx={0} cy={-192} rx={36} ry={8} /><path d="M-20 -194 Q-6 -230 6 -258 Q14 -232 22 -194 Z" /><path d="M-20 -198 h42 v5 h-42 Z" fill={c.trim} /></g>;
+      return <g className="piece helm set-mago" fill={c.dark}><ellipse cx={0} cy={-200} rx={38} ry={8} /><path d="M-22 -202 Q-8 -238 6 -268 Q14 -240 24 -202 Z" /><path d="M-22 -207 h46 v5 h-46 Z" fill={c.trim} /></g>;
     case 'arqueiro':
-      return <path className="piece helm set-arqueiro" d="M-28 -168 Q-30 -206 0 -204 Q30 -206 28 -172 Q24 -190 8 -192 Q-14 -192 -20 -170 L-30 -150 Z" fill={c.cape} />;
+      return <path className="piece helm set-arqueiro" d="M-34 -146 Q-40 -218 0 -220 Q40 -218 34 -146 L24 -146 Q30 -204 0 -206 Q-30 -204 -24 -146 Z" fill={c.cape} />;
     case 'clerigo':
-      return <g className="piece helm set-clerigo"><path d="M-24 -184 Q0 -192 24 -184" stroke={c.trim} strokeWidth={4} fill="none" /><circle cx={0} cy={-189} r={4} fill="#8fd3ff" /></g>;
+      return <g className="piece helm set-clerigo"><path d="M-25 -194 Q0 -202 25 -194" stroke={c.trim} strokeWidth={4} fill="none" /><circle cx={0} cy={-199} r={4} fill="#8fd3ff" /></g>;
     default:
-      return <g className="piece helm set-guerreiro"><path d="M-26 -176 Q-26 -206 0 -206 Q26 -206 26 -176 Z" fill={c.main} /><rect x={-30} y={-180} width={60} height={7} rx={3} fill={c.dark} /><rect x={-3} y={-206} width={6} height={30} fill={c.dark} opacity={0.6} /></g>;
+      return <g className="piece helm set-guerreiro"><path d="M-28 -186 Q-28 -216 0 -216 Q28 -216 28 -186 Z" fill={c.main} /><rect x={-31} y={-191} width={62} height={7} rx={3} fill={c.dark} /><rect x={-2.5} y={-186} width={5} height={14} rx={2} fill={c.dark} /></g>;
   }
 }
 

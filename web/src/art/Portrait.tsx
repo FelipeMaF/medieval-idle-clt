@@ -42,6 +42,19 @@ function Both({ children }: { children: ReactNode }) {
 }
 
 export function Portrait({ race, sex, look, size = 160, className, title, zoom }: PortraitProps) {
+  return (
+    <svg className={className} viewBox={zoom ? '28 14 144 158' : '0 0 200 220'} width={size} height={size * 1.1} {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}>
+      {title && <title>{title}</title>}
+      <PortraitLayers race={race} sex={sex} look={look} />
+    </svg>
+  );
+}
+
+/**
+ * As camadas do retrato, sem o <svg> em volta (coordenadas 0..200 × 0..220, rosto centrado em 100,106).
+ * headOnly: só a cabeça, sem ombros e pescoço, para usar no herói da cena.
+ */
+export function PortraitLayers({ race, sex, look, headOnly }: { race: RaceId; sex: Sex; look: HeroLook; headOnly?: boolean }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const h = headOf(race, sex);
   const L = 100 - h.cheek, R = 100 + h.cheek, jl = 100 - h.jaw, jr = 100 + h.jaw, top = h.top, chin = h.chin;
@@ -54,15 +67,16 @@ export function Portrait({ race, sex, look, size = 160, className, title, zoom }
   const head = `M${L} 104 Q${L} ${top} 100 ${top} Q${R} ${top} ${R} 104 Q${R} 132 ${jr} 150 Q${100 + h.jaw * 0.45} ${chin} 100 ${chin} Q${100 - h.jaw * 0.45} ${chin} ${jl} 150 Q${L} 132 ${L} 104 Z`;
 
   return (
-    <svg className={className} viewBox={zoom ? '28 14 144 158' : '0 0 200 220'} width={size} height={size * 1.1} {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}>
-      {title && <title>{title}</title>}
+    <>
       {backHair(look.hair, hair, hairDark, L, R, top)}
-      {/* ombros e pescoço */}
-      <path d={`M${100 - h.shoulders - 30} 220 Q${100 - h.shoulders - 26} 178 84 170 L116 170 Q${100 + h.shoulders + 26} 178 ${100 + h.shoulders + 30} 220 Z`} fill="#6b4a2b" />
-      <path d={`M${100 - h.shoulders - 30} 220 Q${100 - h.shoulders - 26} 178 84 170 L116 170 Q${100 + h.shoulders + 26} 178 ${100 + h.shoulders + 30} 220`} fill="none" stroke="#4a3220" strokeWidth={2} />
-      <rect x={85} y={138} width={30} height={40} fill={darken(skin, 0.12)} />
-      <path d="M85 170 L100 192 L115 170 Z" fill={darken(skin, 0.12)} />
-      <path d="M83 170 L100 194 L117 170" fill="none" stroke="#d9a441" strokeWidth={3} />
+      {!headOnly && <>
+        {/* ombros e pescoço */}
+        <path d={`M${100 - h.shoulders - 30} 220 Q${100 - h.shoulders - 26} 178 84 170 L116 170 Q${100 + h.shoulders + 26} 178 ${100 + h.shoulders + 30} 220 Z`} fill="#6b4a2b" />
+        <path d={`M${100 - h.shoulders - 30} 220 Q${100 - h.shoulders - 26} 178 84 170 L116 170 Q${100 + h.shoulders + 26} 178 ${100 + h.shoulders + 30} 220`} fill="none" stroke="#4a3220" strokeWidth={2} />
+        <rect x={85} y={138} width={30} height={40} fill={darken(skin, 0.12)} />
+        <path d="M85 170 L100 192 L115 170 Z" fill={darken(skin, 0.12)} />
+        <path d="M83 170 L100 194 L117 170" fill="none" stroke="#d9a441" strokeWidth={3} />
+      </>}
       {ears(race, look.feature, skin, shade, L)}
       <path d={head} fill={skin} stroke={shade} strokeWidth={1.5} />
       {/* bochechas */}
@@ -80,7 +94,7 @@ export function Portrait({ race, sex, look, size = 160, className, title, zoom }
       {scar(look.scar, skin, top, chin)}
       {frontHair(look.hair, hair, hairDark, L, R, top)}
       {horns(race, look.feature, skin, top)}
-    </svg>
+    </>
   );
 }
 
