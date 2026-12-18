@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { DEMO } from './storage.ts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -9,6 +8,8 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if ('serviceWorker' in navigator && import.meta.env.PROD && !DEMO && location.protocol !== 'blob:') {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+// Também na demo do GitHub Pages: sem service worker o Chrome do Android só oferece "Adicionar atalho".
+// Fica de fora só a demo de página única (blob:/iframe), onde não existe sw.js.
+if ('serviceWorker' in navigator && import.meta.env.PROD && (location.protocol === 'https:' || location.hostname === 'localhost') && !document.querySelector('meta[name="claude:search"]')) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});
 }
