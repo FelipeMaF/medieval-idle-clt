@@ -10,7 +10,7 @@ export type Page =
   | { name: 'producao'; skill: CraftSkillId }
   | { name: 'cacada'; spec: SpecId }
   | { name: 'inventario' }
-  | { name: 'equipamento' }
+  | { name: 'equipamento'; /** Peça a destacar na mochila (vindo do Ir de uma missão). */ focus?: string }
   | { name: 'mercado' }
   | { name: 'missoes' }
   | { name: 'fazenda' }

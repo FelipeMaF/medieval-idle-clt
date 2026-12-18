@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { classSetBonus, RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
 import { CLOUD } from '../cloud.ts';
@@ -102,7 +102,7 @@ export function ArtSkin(p: SkinProps) {
 
       <LevelToast {...p} />
       {p.snap.awayReport && <AwayModal report={p.snap.awayReport} onClose={p.dismissReport} />}
-      {!p.snap.awayReport && <WelcomeModal {...p} setNote={setNote} />}
+      {!p.snap.awayReport && <WelcomeModal key={welcomeKey(p.snap.state)} {...p} setNote={setNote} />}
     </div>
   );
 }
@@ -511,6 +511,12 @@ function GearPage(p: SkinProps) {
   const { state } = p.snap;
   const g = gearView(state);
   const areas: Record<string, string> = { capacete: 'head', peitoral: 'chest', luvas: 'hand', botas: 'feet', arma: 'weapon' };
+  // Vindo do Ir de uma missão "equipar": destaca a peça e rola até ela (no celular a mochila fica lá embaixo).
+  const focus = p.page.name === 'equipamento' && p.page.focus && (state.inventory[p.page.focus] ?? 0) > 0 ? p.page.focus : null;
+  const focusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) setTimeout(() => focusRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350);
+  }, [focus]);
   return (
     <>
       <div className="art-gear">
@@ -536,7 +542,7 @@ function GearPage(p: SkinProps) {
         {g.owned.length === 0 && <p className="muted">Nada guardado. Forje na Forja ou compre no Mercado.</p>}
         <div className="art-inv">
           {g.owned.map(({ item, qty, canEquip }) => (
-            <div key={item.id} className="art-inv-item">
+            <div key={item.id} className={`art-inv-item ${focus === item.id ? 'focus' : ''}`} ref={focus === item.id ? focusRef : undefined}>
               <div className="art-row-name">{item.name} <span className="tier">T{item.tier}</span></div>
               <div className="muted small">{gearStatText(item.id)} · {qty} un.</div>
               {!canEquip && <div className="small warn-text">Requer nível {item.levelReq}{item.toolFor ? ` em ${SKILLS[item.toolFor].name}` : ' em uma especialização'}</div>}
@@ -710,13 +716,15 @@ function LevelToast(p: SkinProps) {
   return <div className="art-toast">{SKILLS[ev.skill].icon} {SKILLS[ev.skill].name} subiu para o nível {ev.level}!</div>;
 }
 
-const WELCOME_KEY = 'codex.welcome';
+/** Marca por personagem: cada herói novo vê as boas-vindas uma vez (antes era uma marca só por aparelho). */
+const welcomeKey = (state: SkinProps['snap']['state']) => `codex.welcome.${state.hero?.id ?? state.createdAt}`;
 
-/** Boas-vindas num jogo novo: sugere seguir as missões. Some ao fechar e não volta. */
+/** Boas-vindas num jogo novo: oferece seguir as missões. Aparece na primeira vez que cada personagem abre o jogo. */
 function WelcomeModal(p: SkinProps & NoteProps) {
   const { state } = p.snap;
+  const WELCOME_KEY = welcomeKey(state);
   const [open, setOpen] = useState(() => {
-    try { return !localStorage.getItem(WELCOME_KEY) && state.quests.main === 0; } catch { return false; }
+    try { return !localStorage.getItem(WELCOME_KEY) && state.quests.main === 0 && state.quests.mainProgress === 0; } catch { return false; }
   });
   if (!open) return null;
   const first = questsView(state).main;

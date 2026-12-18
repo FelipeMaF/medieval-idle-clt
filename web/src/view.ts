@@ -154,7 +154,7 @@ export function activityQuests(s: GameState) {
   return rows.filter((r) => {
     if (r.claimed) return false;
     const g = r.q.goal;
-    return (g.kind === 'obter' && items.has(g.item)) || (g.kind === 'matar' && g.zone === zone) || (g.kind === 'nivel' && g.skill === skill);
+    return ((g.kind === 'obter' || g.kind === 'forjar') && items.has(g.item)) || (g.kind === 'matar' && g.zone === zone) || (g.kind === 'nivel' && g.skill === skill);
   });
 }
 
@@ -230,7 +230,8 @@ function goForRecipe(s: GameState, rec: Recipe, depth: number): QuestGo {
   const page: Page = { name: 'producao', skill: rec.skill };
   if (!isUnlocked(s, rec.skill)) return { page };
   if (skillLevel(s, rec.skill) < rec.levelReq) return { page, note: `${rec.name} exige ${SKILLS[rec.skill].name} no nível ${rec.levelReq}.`, docsNote: `${rec.docsName} exige v${rec.levelReq}.` };
-  if (hasInputs(s, rec)) return { page, cmd: { type: 'craft', recipeId: rec.id } };
+  // Ferramenta, arma e armadura: a missão pede uma peça, então forja só 1 (e não até acabar o material).
+  if (hasInputs(s, rec)) return { page, cmd: { type: 'craft', recipeId: rec.id, ...(ITEMS[rec.output].slot ? { qty: 1 } : {}) } };
   const missing = Object.entries(rec.inputs).find(([id, q]) => groupCount(s, id) < q)!;
   const sub = depth < 4 ? goForItem(s, missing[0], depth + 1) : null;
   if (!sub) return { page, note: `Falta ${ITEMS[missing[0]].name} para ${rec.name}.`, docsNote: `Falta ${ITEMS[missing[0]].docsName}.` };
@@ -250,10 +251,25 @@ export function questGo(s: GameState, g: Goal): QuestGo {
     go = { page: { name: 'fazenda' } };
   } else if (g.kind === 'obter') {
     go = goForItem(s, g.item);
+  } else if (g.kind === 'forjar') {
+    const rec = RECIPES.find((r) => r.output === g.item);
+    if (rec) go = goForRecipe(s, rec, 0);
+    if (go?.cmd) go = { ...go, note: `Forjando 1 ${ITEMS[g.item].name}. Quando terminar, resgate a missão: a próxima mostra onde equipar.`, docsNote: `Compilando 1× ${ITEMS[g.item].docsName}.` };
   } else if (g.kind === 'equipar') {
-    const owned = Object.keys(s.inventory).some((id) => ITEMS[id]?.slot === g.slot && ITEMS[id].tier >= g.minTier);
+    // Já tem a peça: vai para Equipamento e aponta o botão. Senão, forja 1 e avisa para voltar aqui.
+    const owned = Object.keys(s.inventory)
+      .filter((id) => (s.inventory[id] ?? 0) > 0 && ITEMS[id]?.slot === g.slot && ITEMS[id].tier >= g.minTier)
+      .sort((a, b) => Number(canEquipLevel(s, b)) - Number(canEquipLevel(s, a)) || ITEMS[b].tier - ITEMS[a].tier)[0];
     const rec = RECIPES.find((r) => ITEMS[r.output].slot === g.slot && r.tier >= g.minTier);
-    go = owned || !rec ? { page: { name: 'equipamento' } } : goForRecipe(s, rec, 0);
+    if (owned) {
+      const name = ITEMS[owned].name;
+      go = canEquipLevel(s, owned)
+        ? { page: { name: 'equipamento', focus: owned }, note: `Toque em Equipar em ${name}, na Mochila de equipamentos (destacada abaixo).`, docsNote: `Instale ${ITEMS[owned].docsName} pela ação "Instalar" em Pacotes locais.` }
+        : { page: { name: 'equipamento', focus: owned }, note: `${name} ainda exige nível ${ITEMS[owned].levelReq}${ITEMS[owned].toolFor ? ` em ${SKILLS[ITEMS[owned].toolFor].name}` : ''} para equipar.`, docsNote: `${ITEMS[owned].docsName} exige v${ITEMS[owned].levelReq}.` };
+    } else if (rec) {
+      go = goForRecipe(s, rec, 0);
+      if (go.cmd) go = { ...go, note: `Forjando 1 ${ITEMS[rec.output].name}. Quando terminar, toque em Ir de novo para ir ao Equipamento.`, docsNote: `Compilando 1× ${ITEMS[rec.output].docsName}. Depois, Executar de novo para instalar.` };
+    } else go = { page: { name: 'equipamento' } };
   } else {
     const skill = g.skill;
     const def = SKILLS[skill];

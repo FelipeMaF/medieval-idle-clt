@@ -314,7 +314,7 @@ function RuntimePage(p: SkinProps) {
             <thead><tr><th>Pacote</th><th>Qtd.</th><th>Efeito</th><th>Requisito</th><th></th></tr></thead>
             <tbody>
               {g.owned.map(({ item, qty, canEquip }) => (
-                <tr key={item.id}>
+                <tr key={item.id} className={p.page.name === 'equipamento' && p.page.focus === item.id ? 'docs-focus' : undefined}>
                   <td><code>{item.docsName}</code></td><td>{qty}</td><td>{gearStatText(item.id, true)}</td><td>v{item.levelReq}</td>
                   <td>{canEquip ? <Exec label="Instalar" onClick={() => p.dispatch({ type: 'equip', itemId: item.id })} /> : <span className="muted">versão insuficiente</span>}</td>
                 </tr>

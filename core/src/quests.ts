@@ -1,4 +1,4 @@
-import { BUILDING_BY_ID, GROUP_NOUN, ITEMS, SKILLS, ZONE_BY_ID, groupMembers, type SkillId } from './data.ts';
+import { BUILDING_BY_ID, GROUP_NOUN, ITEMS, SKILLS, SLOT_NAMES, ZONE_BY_ID, groupMembers, type SkillId } from './data.ts';
 
 /**
  * Missões opcionais. A principal é uma sequência que puxa a evolução das habilidades (estilo RuneScape):
@@ -9,6 +9,8 @@ export type Goal =
   | { kind: 'matar'; zone: string; qty: number }
   | { kind: 'nivel'; skill: SkillId; level: number }
   | { kind: 'equipar'; slot: string; minTier: number }
+  /** Ter 1 peça (forjada ou comprada), na mochila ou vestida. Vem antes de "equipar" para o novato não se perder. */
+  | { kind: 'forjar'; item: string }
   | { kind: 'construir'; building: string };
 
 export interface Reward { silver?: number; items?: Record<string, number> }
@@ -17,9 +19,11 @@ export interface QuestDef { id: string; title: string; hint: string; goal: Goal;
 export const MAIN_QUESTS: QuestDef[] = [
   { id: 'm01', title: 'Mãos à obra', hint: 'Sem ferramenta dá para cortar Pinho à mão, só que mais devagar.', goal: { kind: 'obter', item: 'wood_t1', qty: 10 }, reward: { silver: 15 } },
   { id: 'm02', title: 'Primeiras tábuas', hint: 'Na Serraria, transforme 2 madeiras em 1 tábua.', goal: { kind: 'obter', item: 'plank_t1', qty: 3 }, reward: { silver: 15 } },
-  { id: 'm03', title: 'Um machado de verdade', hint: 'Forje o Machado de Madeira e equipe em Equipamento.', goal: { kind: 'equipar', slot: 'ferramenta_corte', minTier: 1 }, reward: { silver: 25, items: { wood_t1: 10 } } },
+  { id: 'm02b', title: 'Forjar um machado', hint: 'Na Forja, faça 1 Machado de Madeira com 3 tábuas. O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_corte_t1' }, reward: { silver: 10 } },
+  { id: 'm03', title: 'Um machado de verdade', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar no Machado de Madeira (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_corte', minTier: 1 }, reward: { silver: 25, items: { wood_t1: 10 } } },
   { id: 'm04', title: 'Pedra sobre pedra', hint: 'Junte pedras na Mineração.', goal: { kind: 'obter', item: 'ore_t1', qty: 12 }, reward: { silver: 20 } },
-  { id: 'm05', title: 'Picareta', hint: 'Forje e equipe a Picareta de Madeira.', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 1 }, reward: { silver: 25 } },
+  { id: 'm04b', title: 'Forjar uma picareta', hint: 'Na Forja, faça 1 Picareta de Madeira com 3 tábuas (a Serraria faz tábuas com madeira). O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_mineracao_t1' }, reward: { silver: 10 } },
+  { id: 'm05', title: 'Picareta', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar na Picareta de Madeira (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 1 }, reward: { silver: 25 } },
   { id: 'm06', title: 'Peixe para o jantar', hint: 'Pesque Sardinhas.', goal: { kind: 'obter', item: 'fish_t1', qty: 15 }, reward: { silver: 25 } },
   { id: 'm07', title: 'Pescador', hint: 'Pesca no nível 10 abre a Culinária.', goal: { kind: 'nivel', skill: 'pesca', level: 10 }, reward: { silver: 60 } },
   { id: 'm08', title: 'O primeiro prato', hint: 'Na Culinária, asse Sardinhas.', goal: { kind: 'obter', item: 'grilled_t1', qty: 5 }, reward: { silver: 40 } },
@@ -36,6 +40,15 @@ export const MAIN_QUESTS: QuestDef[] = [
   { id: 'm19', title: 'O galinheiro', hint: 'Na Fazenda, construa o Galinheiro com tábuas, tijolos, madeira, palha e prata.', goal: { kind: 'construir', building: 'galinheiro' }, reward: { silver: 60, items: { grain_t1: 20 } } },
   { id: 'm20', title: 'Ovos frescos', hint: 'Compre galinhas e deixe milho na mochila para alimentá-las.', goal: { kind: 'obter', item: 'ovo', qty: 10 }, reward: { silver: 100 } },
 ];
+
+/**
+ * Versão da lista principal. Na v2 entraram m02b e m04b (forjar antes de equipar).
+ * Saves da v1 têm o índice ajustado em normalize() por esta tabela (índice v1 → índice v2).
+ */
+export const MAIN_QUESTS_VERSION = 2;
+export function mainIndexFromV1(i: number): number {
+  return i <= 1 ? i : i === 2 ? 3 : i === 3 ? 4 : i + 2;
+}
 
 export const DAILY_COUNT = 5;
 const DAY = 86_400_000;
@@ -104,7 +117,8 @@ export function goalText(g: Goal): string {
     }
     case 'matar': return `Derrotar ${g.qty} monstros em ${ZONE_BY_ID[g.zone].name}`;
     case 'nivel': return `${SKILLS[g.skill].name} no nível ${g.level}`;
-    case 'equipar': return `Equipar ${g.minTier > 1 ? `T${g.minTier}+ ` : ''}no slot ${g.slot.replace('ferramenta_', 'ferramenta de ')}`;
+    case 'equipar': return `Equipar ${SLOT_NAMES[g.slot]?.name ?? g.slot}${g.minTier > 1 ? ` T${g.minTier} ou melhor` : ''}`;
+    case 'forjar': return `Forjar 1 ${ITEMS[g.item].name}`;
     case 'construir': return `Construir ${BUILDING_BY_ID[g.building].name}`;
   }
 }
@@ -115,11 +129,12 @@ export function goalDocsText(g: Goal): string {
     case 'matar': return `${g.qty} requisições em ${ZONE_BY_ID[g.zone].docsName}`;
     case 'nivel': return `${SKILLS[g.skill].docsName} na versão ${g.level}`;
     case 'equipar': return `instalar componente tier ${g.minTier}+`;
+    case 'forjar': return `compilar 1× ${ITEMS[g.item].docsName}`;
     case 'construir': return `provisionar ${BUILDING_BY_ID[g.building].docsName}`;
   }
 }
 
 /** Quantidade que a meta pede (1 para equipar). */
 export function goalTarget(g: Goal): number {
-  return g.kind === 'nivel' ? g.level : g.kind === 'equipar' || g.kind === 'construir' ? 1 : g.qty;
+  return g.kind === 'nivel' ? g.level : g.kind === 'obter' || g.kind === 'matar' ? g.qty : 1;
 }

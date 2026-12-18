@@ -4,7 +4,7 @@ import { groupOf, groupMembers,
   type GatherAction, type GatherSkillId, type HuntZone, type Recipe, type SkillId, type SpecId,
 } from './data.ts';
 import { marketListings } from './market.ts';
-import { MAIN_QUESTS, dailyQuests, dayIndex, goalTarget, type QuestDef } from './quests.ts';
+import { MAIN_QUESTS, MAIN_QUESTS_VERSION, dailyQuests, dayIndex, goalTarget, mainIndexFromV1, type QuestDef } from './quests.ts';
 import type { Hero } from './hero.ts';
 
 // ---------- XP e níveis ----------
@@ -85,7 +85,7 @@ export interface GameState {
   /** Anúncios do mercado já comprados (ids da hora atual). */
   bought: string[];
   /** Missões: índice da principal atual e contadores; diárias do dia `day`. */
-  quests: { main: number; mainProgress: number; day: number; daily: Record<string, number>; claimed: string[] };
+  quests: { main: number; mainProgress: number; day: number; daily: Record<string, number>; claimed: string[]; /** Versão da lista principal (sem valor = 1). */ v?: number };
   /** Fazenda: construções erguidas (id → animais, tempo acumulado e se faltou ração). */
   farm: Record<string, FarmState>;
   /** Stamina: gasta no treino de perícias, volta com o tempo. */
@@ -114,7 +114,8 @@ export function normalize(s: GameState): GameState {
   s.buff ??= null;
   s.lastStop ??= null;
   s.bought ??= [];
-  s.quests ??= { main: 0, mainProgress: 0, day: dayIndex(s.lastUpdate), daily: {}, claimed: [] };
+  s.quests ??= { main: 0, mainProgress: 0, day: dayIndex(s.lastUpdate), daily: {}, claimed: [], v: MAIN_QUESTS_VERSION };
+  if ((s.quests.v ?? 1) < 2) s.quests = { ...s.quests, main: mainIndexFromV1(s.quests.main), v: 2 };
   s.farm ??= {};
   s.stamina ??= STAMINA_MAX;
   s.gear ??= {}; // o herói começa sem nada: coleta T1 à mão e forja as primeiras ferramentas
@@ -320,9 +321,17 @@ export function questProgress(s: GameState, q: QuestDef): number {
   if (g.kind === 'nivel') v = skillLevel(s, g.skill);
   else if (g.kind === 'construir') v = s.farm[g.building] ? 1 : 0;
   else if (g.kind === 'equipar') { const id = s.gear[g.slot]; v = id && ITEMS[id].tier >= g.minTier ? 1 : 0; }
+  else if (g.kind === 'forjar') v = ownsGear(s, g.item) ? 1 : 0;
   else if (q.id.startsWith('m')) v = s.quests.mainProgress;
   else v = s.quests.day === dayIndex(s.lastUpdate) ? s.quests.daily[q.id] ?? 0 : 0;
   return Math.min(v, goalTarget(g));
+}
+
+/** Tem a peça na mochila, ou vestida (ela ou outra melhor no mesmo slot). */
+export function ownsGear(s: GameState, item: string): boolean {
+  const it = ITEMS[item];
+  const worn = it?.slot ? s.gear[it.slot] : undefined;
+  return (s.inventory[item] ?? 0) > 0 || (!!worn && (worn === item || ITEMS[worn].tier >= it.tier));
 }
 
 export function questDone(s: GameState, q: QuestDef): boolean {
