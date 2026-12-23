@@ -1,7 +1,7 @@
 import type { Page } from './disguise.ts';
 import {
   groupOf, groupCount, groupMembers, GROUP_NOUN, ACTION_BY_ID, BAG_CAPACITY, BASIC_WEAPON, GATHER_ACTIONS, HUNT_ZONES, ITEMS, RECIPES, RECIPE_BY_ID, ZONE_BY_ID, activityDurationMs,
-  SKILLS, bagCount, classSetBonus, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
+  SKILLS, bagCount, classSetBonus, damagePerKill, gatherDurationMs, gatherWithToolMs, toolTier, toolTierFor, toolUsesLeft, sellValue, HAND_SKILLS, totalDefense, armorDefense, canEquipLevel, marketListings, MAIN_QUESTS, claimableCount, currentMainQuest, goalTarget, isClaimed, questDone, questProgress, todaysDailies, canGather, type QuestDef, ARMOR_SLOTS, TOOL_SLOTS, SLOT_NAMES, hasInputs, isUnlocked, killDurationMs, levelProgress, maxHp, skillLevel, totalLevel,
   FARM_BUILDINGS, canBuild, TRAIN_ACTIONS, TRAIN_BY_ID, STAMINA_MAX, STAMINA_REGEN_FULL_MS, DUNGEONS, dungeonOdds, type PericiaId, SPECS, type Command, type Goal, type Recipe,
   type CraftSkillId, type GameState, type GatherSkillId, type SkillId, type SpecId,
 } from '@codex/core';
@@ -35,10 +35,26 @@ export function gatherRows(s: GameState, skill: GatherSkillId) {
     def: a,
     locked: lvl < a.levelReq,
     needsTool: !canGather(s, a),
-    byHand: toolTier(s, a.skill) === 0,
+    /** Dá para fazer com o pau (madeira e pedra T1), e é com ele que o herói está. */
+    byHand: toolTier(s, a.skill) === 0 && toolTierFor(a.skill, a.tier) === 0,
+    /** Ferramenta mínima que este recurso pede (no T1 de madeira e pedra, a que tira a lentidão do pau). */
+    tool: ITEMS[`ferramenta_${a.skill}_t${Math.max(1, toolTierFor(a.skill, a.tier))}`],
     durationMs: gatherWithToolMs(s, a),
     active: s.activity?.kind === 'gather' && s.activity.actionId === a.id,
   }));
+}
+
+/** Coleta ainda fechada: só abre quando a primeira ferramenta dela é equipada. */
+export function gatherClosed(s: GameState, skill: GatherSkillId): boolean {
+  return !HAND_SKILLS.includes(skill) && toolTier(s, skill) === 0;
+}
+
+/** Durabilidade da ferramenta equipada (ou de um item); null para o que não gasta. */
+export function durability(s: GameState, itemId: string | null | undefined) {
+  const max = itemId ? ITEMS[itemId]?.uses : undefined;
+  if (!itemId || !max) return null;
+  const left = toolUsesLeft(s, itemId);
+  return { left, max, fraction: left / max, spares: s.inventory[itemId] ?? 0 };
 }
 
 export function huntRows(s: GameState, spec: SpecId) {
@@ -131,7 +147,7 @@ export function marketView(s: GameState) {
 export function gearStatText(id: string, docs = false): string {
   const it = ITEMS[id];
   if (!it) return '';
-  if (it.toolFor) return docs ? `driver de ${SKILLS[it.toolFor].docsName} até tier ${it.tier}` : `Coleta até T${it.tier}`;
+  if (it.toolFor) return docs ? `driver de ${SKILLS[it.toolFor].docsName} até tier ${Math.min(5, it.tier + 1)}, ${it.uses} ciclos` : `Coleta até T${Math.min(5, it.tier + 1)} · dura ${it.uses} coletas`;
   const bonus = String(it.classBonusPct ?? 0).replace('.', ',');
   const set = it.classSet ? (docs ? `, +${bonus}% throughput em ${SKILLS[it.classSet].docsName}` : `, +${bonus}% dano de ${SKILLS[it.classSet].name}`) : '';
   if (it.slot === 'arma') return set.slice(2);
@@ -179,7 +195,7 @@ export function rewardText(r: { silver?: number; items?: Record<string, number> 
   return parts.join(' + ');
 }
 
-export { BASIC_WEAPON, bagCount, totalLevel, BAG_CAPACITY, isUnlocked, ITEMS };
+export { sellValue, BASIC_WEAPON, bagCount, totalLevel, BAG_CAPACITY, isUnlocked, ITEMS };
 
 export function craftVerb(skill: CraftSkillId): string {
   return skill === 'forja' ? 'Forjando' : skill === 'serraria' ? 'Serrando' : 'Preparando';
@@ -197,26 +213,44 @@ function isCurrent(s: GameState, cmd: Command): boolean {
   const a = s.activity;
   if (!a) return false;
   if (cmd.type === 'gather') return a.kind === 'gather' && a.actionId === cmd.actionId;
-  if (cmd.type === 'craft') return a.kind === 'craft' && a.recipeId === cmd.recipeId;
+  // Com quantidade pedida, só vale se a produção em curso for parar no mesmo ponto (senão recomeça com o limite).
+  if (cmd.type === 'craft') return a.kind === 'craft' && a.recipeId === cmd.recipeId && (cmd.qty === undefined || a.remaining === cmd.qty);
   if (cmd.type === 'train') return a.kind === 'train' && a.actionId === cmd.actionId;
   if (cmd.type === 'hunt') return a.kind === 'hunt' && a.zoneId === cmd.zoneId && a.spec === cmd.spec;
   return false;
 }
 
-/** Onde se obtém um item: coleta, produção ou caçada. Se faltar ingrediente, segue a cadeia até a origem. */
-function goForItem(s: GameState, item: string, depth = 0): QuestGo | null {
+/** O destino já é fazer a própria receita (e não buscar um ingrediente dela). */
+const makes = (go: QuestGo, rec: Recipe) => go.cmd?.type === 'craft' && go.cmd.recipeId === rec.id;
+
+/** Coleta de maior nível que o herói já consegue fazer nesta habilidade. */
+function bestGather(s: GameState, skill: GatherSkillId) {
+  return GATHER_ACTIONS.filter((a) => a.skill === skill && skillLevel(s, skill) >= a.levelReq && canGather(s, a)).at(-1);
+}
+
+/** Onde se obtém um item: coleta, produção ou caçada. Se faltar ingrediente, segue a cadeia até a origem. Na produção, faz só `qty`. */
+function goForItem(s: GameState, item: string, qty: number, depth = 0): QuestGo | null {
   // No grupo (item base + variantes), a melhor opção já liberada e com ferramenta; senão a base.
   const options = GATHER_ACTIONS.filter((a) => groupOf(a.item) === item);
   const gather = [...options].reverse().find((a) => skillLevel(s, a.skill) >= a.levelReq && canGather(s, a))
     ?? options[0] ?? GATHER_ACTIONS.find((a) => a.extra?.[item]);
   if (gather) {
     const page: Page = { name: 'habilidades', skill: gather.skill };
-    if (skillLevel(s, gather.skill) < gather.levelReq) return { page, note: `${gather.name} exige ${SKILLS[gather.skill].name} no nível ${gather.levelReq}.`, docsNote: `${gather.docsName} exige v${gather.levelReq}.` };
-    if (!canGather(s, gather)) return { page, note: `${gather.name} exige a ferramenta: ${gather.tool}.`, docsNote: `${gather.docsName} exige driver tier ${gather.tier}.` };
+    if (!canGather(s, gather)) {
+      // Falta a ferramenta: o Ir leva a equipar (ou a forjar) a que abre este recurso.
+      const tier = toolTierFor(gather.skill, gather.tier);
+      const tool = ITEMS[`ferramenta_${gather.skill}_t${tier}`];
+      const go = depth < 6 ? goForEquip(s, tool.slot!, tier, depth + 1) : { page };
+      return { ...go, note: `${gather.name} exige ${tool.name}. ${go.note ?? ''}`.trim(), docsNote: `${gather.docsName} exige ${tool.docsName}. ${go.docsNote ?? ''}`.trim() };
+    }
+    if (skillLevel(s, gather.skill) < gather.levelReq) {
+      const best = bestGather(s, gather.skill);
+      return { page, cmd: best && { type: 'gather', actionId: best.id }, note: `${gather.name} exige ${SKILLS[gather.skill].name} no nível ${gather.levelReq}.${best ? ` Até lá: ${best.name}.` : ''}`, docsNote: `${gather.docsName} exige v${gather.levelReq}.${best ? ` Executando ${best.docsName}.` : ''}` };
+    }
     return { page, cmd: { type: 'gather', actionId: gather.id } };
   }
   const rec = RECIPES.find((r) => r.output === item);
-  if (rec) return goForRecipe(s, rec, depth);
+  if (rec) return goForRecipe(s, rec, qty, depth);
   const zones = HUNT_ZONES.filter((z) => z.hideItem === item || z.meatItem === item);
   if (zones.length) {
     const spec = bestSpec(s);
@@ -226,15 +260,21 @@ function goForItem(s: GameState, item: string, depth = 0): QuestGo | null {
   return null;
 }
 
-function goForRecipe(s: GameState, rec: Recipe, depth: number): QuestGo {
+function goForRecipe(s: GameState, rec: Recipe, qty: number, depth: number): QuestGo {
   const page: Page = { name: 'producao', skill: rec.skill };
   if (!isUnlocked(s, rec.skill)) return { page };
   if (skillLevel(s, rec.skill) < rec.levelReq) return { page, note: `${rec.name} exige ${SKILLS[rec.skill].name} no nível ${rec.levelReq}.`, docsNote: `${rec.docsName} exige v${rec.levelReq}.` };
-  // Ferramenta, arma e armadura: a missão pede uma peça, então forja só 1 (e não até acabar o material).
-  if (hasInputs(s, rec)) return { page, cmd: { type: 'craft', recipeId: rec.id, ...(ITEMS[rec.output].slot ? { qty: 1 } : {}) } };
+  // Faz só o que a missão pede e para (e não até acabar o material). Para fazer mais, o jogador clica na receita.
+  if (hasInputs(s, rec)) return { page, cmd: { type: 'craft', recipeId: rec.id, qty } };
   const missing = Object.entries(rec.inputs).find(([id, q]) => groupCount(s, id) < q)!;
-  const sub = depth < 4 ? goForItem(s, missing[0], depth + 1) : null;
+  const need = missing[1] * qty - groupCount(s, missing[0]);
+  const sub = depth < 8 ? goForItem(s, missing[0], need, depth + 1) : null;
   if (!sub) return { page, note: `Falta ${ITEMS[missing[0]].name} para ${rec.name}.`, docsNote: `Falta ${ITEMS[missing[0]].docsName}.` };
+  if (sub.cmd?.type === 'craft' && !sub.note) return {
+    ...sub,
+    note: `Para fazer ${rec.name}, falta: ${need}× ${ITEMS[missing[0]].name}. O herói faz só essa quantidade e para. Depois, volte em 📜 Missões e toque em Ir de novo.`,
+    docsNote: `Dependência ausente: ${need}× ${ITEMS[missing[0]].docsName}. Executando só esse lote; depois, Executar de novo no ticket.`,
+  };
   return {
     ...sub,
     note: sub.note ?? `Falta ${ITEMS[missing[0]].name} para ${rec.name}: indo buscar primeiro.`,
@@ -242,7 +282,25 @@ function goForRecipe(s: GameState, rec: Recipe, depth: number): QuestGo {
   };
 }
 
-export function questGo(s: GameState, g: Goal): QuestGo {
+/** Já tem a peça: vai para Equipamento e aponta o botão. Senão, forja 1 e avisa para voltar aqui. */
+function goForEquip(s: GameState, slot: string, minTier: number, depth: number): QuestGo {
+  const owned = Object.keys(s.inventory)
+    .filter((id) => (s.inventory[id] ?? 0) > 0 && ITEMS[id]?.slot === slot && ITEMS[id].tier >= minTier)
+    .sort((a, b) => Number(canEquipLevel(s, b)) - Number(canEquipLevel(s, a)) || ITEMS[b].tier - ITEMS[a].tier)[0];
+  const rec = RECIPES.find((r) => ITEMS[r.output].slot === slot && r.tier >= minTier);
+  if (owned) {
+    const name = ITEMS[owned].name;
+    return canEquipLevel(s, owned)
+      ? { page: { name: 'equipamento', focus: owned }, note: `Toque em Equipar em ${name}, na Mochila de equipamentos (destacada abaixo).`, docsNote: `Instale ${ITEMS[owned].docsName} pela ação "Instalar" em Pacotes locais.` }
+      : { page: { name: 'equipamento', focus: owned }, note: `${name} ainda exige nível ${ITEMS[owned].levelReq}${ITEMS[owned].toolFor ? ` em ${SKILLS[ITEMS[owned].toolFor].name}` : ''} para equipar.`, docsNote: `${ITEMS[owned].docsName} exige v${ITEMS[owned].levelReq}.` };
+  }
+  if (!rec) return { page: { name: 'equipamento' } };
+  const go = goForRecipe(s, rec, 1, depth);
+  return makes(go, rec) ? { ...go, note: `Forjando 1 ${ITEMS[rec.output].name}. Quando terminar, toque em Ir de novo para ir ao Equipamento.`, docsNote: `Compilando 1× ${ITEMS[rec.output].docsName}. Depois, Executar de novo para instalar.` } : go;
+}
+
+/** left: quanto ainda falta para a meta (padrão: a meta inteira). */
+export function questGo(s: GameState, g: Goal, left = goalTarget(g)): QuestGo {
   let go: QuestGo | null = null;
   if (g.kind === 'matar') {
     const spec = bestSpec(s);
@@ -250,32 +308,19 @@ export function questGo(s: GameState, g: Goal): QuestGo {
   } else if (g.kind === 'construir') {
     go = { page: { name: 'fazenda' } };
   } else if (g.kind === 'obter') {
-    go = goForItem(s, g.item);
+    go = goForItem(s, g.item, Math.max(1, left));
   } else if (g.kind === 'forjar') {
     const rec = RECIPES.find((r) => r.output === g.item);
-    if (rec) go = goForRecipe(s, rec, 0);
-    if (go?.cmd) go = { ...go, note: `Forjando 1 ${ITEMS[g.item].name}. Quando terminar, resgate a missão: a próxima mostra onde equipar.`, docsNote: `Compilando 1× ${ITEMS[g.item].docsName}.` };
+    if (rec) go = goForRecipe(s, rec, 1, 0);
+    if (go && rec && makes(go, rec)) go = { ...go, note: `Forjando 1 ${ITEMS[g.item].name}. Quando terminar, resgate a missão: a próxima mostra onde equipar.`, docsNote: `Compilando 1× ${ITEMS[g.item].docsName}.` };
   } else if (g.kind === 'equipar') {
-    // Já tem a peça: vai para Equipamento e aponta o botão. Senão, forja 1 e avisa para voltar aqui.
-    const owned = Object.keys(s.inventory)
-      .filter((id) => (s.inventory[id] ?? 0) > 0 && ITEMS[id]?.slot === g.slot && ITEMS[id].tier >= g.minTier)
-      .sort((a, b) => Number(canEquipLevel(s, b)) - Number(canEquipLevel(s, a)) || ITEMS[b].tier - ITEMS[a].tier)[0];
-    const rec = RECIPES.find((r) => ITEMS[r.output].slot === g.slot && r.tier >= g.minTier);
-    if (owned) {
-      const name = ITEMS[owned].name;
-      go = canEquipLevel(s, owned)
-        ? { page: { name: 'equipamento', focus: owned }, note: `Toque em Equipar em ${name}, na Mochila de equipamentos (destacada abaixo).`, docsNote: `Instale ${ITEMS[owned].docsName} pela ação "Instalar" em Pacotes locais.` }
-        : { page: { name: 'equipamento', focus: owned }, note: `${name} ainda exige nível ${ITEMS[owned].levelReq}${ITEMS[owned].toolFor ? ` em ${SKILLS[ITEMS[owned].toolFor].name}` : ''} para equipar.`, docsNote: `${ITEMS[owned].docsName} exige v${ITEMS[owned].levelReq}.` };
-    } else if (rec) {
-      go = goForRecipe(s, rec, 0);
-      if (go.cmd) go = { ...go, note: `Forjando 1 ${ITEMS[rec.output].name}. Quando terminar, toque em Ir de novo para ir ao Equipamento.`, docsNote: `Compilando 1× ${ITEMS[rec.output].docsName}. Depois, Executar de novo para instalar.` };
-    } else go = { page: { name: 'equipamento' } };
+    go = goForEquip(s, g.slot, g.minTier, 0);
   } else {
     const skill = g.skill;
     const def = SKILLS[skill];
     if (def.kind === 'coleta') {
-      const best = GATHER_ACTIONS.filter((a) => a.skill === skill && skillLevel(s, skill) >= a.levelReq && canGather(s, a)).at(-1);
-      go = { page: { name: 'habilidades', skill: skill as GatherSkillId }, cmd: best && { type: 'gather', actionId: best.id } };
+      const best = bestGather(s, skill as GatherSkillId);
+      go = best ? { page: { name: 'habilidades', skill: skill as GatherSkillId }, cmd: { type: 'gather', actionId: best.id } } : goForEquip(s, `ferramenta_${skill}`, 1, 0);
     } else if (def.kind === 'producao') {
       const best = RECIPES.filter((r) => r.skill === skill && skillLevel(s, skill) >= r.levelReq && hasInputs(s, r)).at(-1);
       go = { page: { name: 'producao', skill: skill as CraftSkillId }, cmd: best && { type: 'craft', recipeId: best.id } };

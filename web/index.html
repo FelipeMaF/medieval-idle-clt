@@ -5,9 +5,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#1b140c" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Codex Docs</title>
+    <title>Medieval Idle CLT</title>
+    <script>
+      // Quem abre direto no modo docs não vê o nome nem o ícone do jogo na aba enquanto o app carrega.
+      try {
+        if (location.pathname.startsWith('/docs') || sessionStorage.getItem('codex.skin') === 'docs' || JSON.parse(localStorage.getItem('codex.prefs') || '{}').alwaysDocs) {
+          const icon = document.querySelector('link[rel="icon"]');
+          icon.dataset.game = icon.href;
+          icon.href = 'data:,';
+          document.title = 'Codex Docs';
+          document.querySelector('meta[name="theme-color"]').content = '#ffffff';
+        }
+      } catch { /* armazenamento bloqueado */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

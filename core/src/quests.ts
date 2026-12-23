@@ -17,13 +17,20 @@ export interface Reward { silver?: number; items?: Record<string, number> }
 export interface QuestDef { id: string; title: string; hint: string; goal: Goal; reward: Reward }
 
 export const MAIN_QUESTS: QuestDef[] = [
-  { id: 'm01', title: 'Mãos à obra', hint: 'Sem ferramenta dá para cortar Pinho à mão, só que mais devagar.', goal: { kind: 'obter', item: 'wood_t1', qty: 10 }, reward: { silver: 15 } },
-  { id: 'm02', title: 'Primeiras tábuas', hint: 'Na Serraria, transforme 2 madeiras em 1 tábua.', goal: { kind: 'obter', item: 'plank_t1', qty: 3 }, reward: { silver: 15 } },
-  { id: 'm02b', title: 'Forjar um machado', hint: 'Na Forja, faça 1 Machado de Madeira com 3 tábuas. O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_corte_t1' }, reward: { silver: 10 } },
-  { id: 'm03', title: 'Um machado de verdade', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar no Machado de Madeira (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_corte', minTier: 1 }, reward: { silver: 25, items: { wood_t1: 10 } } },
-  { id: 'm04', title: 'Pedra sobre pedra', hint: 'Junte pedras na Mineração.', goal: { kind: 'obter', item: 'ore_t1', qty: 12 }, reward: { silver: 20 } },
-  { id: 'm04b', title: 'Forjar uma picareta', hint: 'Na Forja, faça 1 Picareta de Madeira com 3 tábuas (a Serraria faz tábuas com madeira). O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_mineracao_t1' }, reward: { silver: 10 } },
-  { id: 'm05', title: 'Picareta', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar na Picareta de Madeira (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 1 }, reward: { silver: 25 } },
+  { id: 'm01', title: 'Mãos à obra', hint: 'Um pedaço de pau já serve para derrubar Pinho, só que mais devagar.', goal: { kind: 'obter', item: 'wood_t1', qty: 10 }, reward: { silver: 15 } },
+  { id: 'm02', title: 'Um bom cabo', hint: 'Na Serraria, transforme 2 madeiras em 1 cabo. Todo machado, picareta e enxada precisa de um.', goal: { kind: 'obter', item: 'cabo_t1', qty: 3 }, reward: { silver: 15 } },
+  { id: 'm04', title: 'Pedra sobre pedra', hint: 'Com o mesmo pau, solte pedras na Mineração.', goal: { kind: 'obter', item: 'ore_t1', qty: 12 }, reward: { silver: 20 } },
+  { id: 'm04c', title: 'Pedra lapidada', hint: 'Na Forja, refine 2 pedras em 1 bloco. Cada ferramenta leva 2 blocos.', goal: { kind: 'obter', item: 'bar_t1', qty: 6 }, reward: { silver: 20 } },
+  { id: 'm02b', title: 'Forjar um machado', hint: 'Na Forja, junte 2 blocos de pedra e 1 cabo: sai 1 Machado de Pedra. O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_corte_t1' }, reward: { silver: 10 } },
+  { id: 'm03', title: 'Um machado de verdade', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar no Machado de Pedra (em Mochila de equipamentos). Ferramenta gasta com o uso: forje reservas e deixe na mochila, o herói troca sozinho.', goal: { kind: 'equipar', slot: 'ferramenta_corte', minTier: 1 }, reward: { silver: 25, items: { wood_t1: 10 } } },
+  { id: 'm04b', title: 'Forjar uma picareta', hint: 'Na Forja, faça 1 Picareta de Pedra com 2 blocos e 1 cabo. O botão Ir forja só 1.', goal: { kind: 'forjar', item: 'ferramenta_mineracao_t1' }, reward: { silver: 10 } },
+  { id: 'm05', title: 'Picareta', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar na Picareta de Pedra (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 1 }, reward: { silver: 25 } },
+  { id: 'm05b', title: 'Forjar uma enxada', hint: 'Com 2 blocos de pedra e 1 cabo dá para fazer a Enxada de Pedra. Ela libera a Agricultura.', goal: { kind: 'forjar', item: 'ferramenta_agricultura_t1' }, reward: { silver: 10 } },
+  { id: 'm05c', title: 'Terra arada', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar na Enxada de Pedra (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_agricultura', minTier: 1 }, reward: { silver: 25 } },
+  { id: 'm05d', title: 'Primeira colheita', hint: 'Colha batatas até a Agricultura chegar ao nível 5, que libera o Linho.', goal: { kind: 'nivel', skill: 'agricultura', level: 5 }, reward: { silver: 30 } },
+  { id: 'm05e', title: 'Fio da meada', hint: 'Colha Linho na Agricultura e, na Forja, transforme 2 linhos em 1 linha. A vara de pesca precisa dela.', goal: { kind: 'obter', item: 'linha', qty: 2 }, reward: { silver: 30 } },
+  { id: 'm05f', title: 'Forjar uma vara de pesca', hint: 'Na Forja, 2 cabos e 2 linhas viram 1 Vara de pesca simples. Ela libera a Pesca.', goal: { kind: 'forjar', item: 'ferramenta_pesca_t1' }, reward: { silver: 10 } },
+  { id: 'm05g', title: 'Pronto para pescar', hint: 'Abra 🛡️ Equipamento no menu e toque em Equipar na Vara de pesca simples (em Mochila de equipamentos).', goal: { kind: 'equipar', slot: 'ferramenta_pesca', minTier: 1 }, reward: { silver: 25 } },
   { id: 'm06', title: 'Peixe para o jantar', hint: 'Pesque Sardinhas.', goal: { kind: 'obter', item: 'fish_t1', qty: 15 }, reward: { silver: 25 } },
   { id: 'm07', title: 'Pescador', hint: 'Pesca no nível 10 abre a Culinária.', goal: { kind: 'nivel', skill: 'pesca', level: 10 }, reward: { silver: 60 } },
   { id: 'm08', title: 'O primeiro prato', hint: 'Na Culinária, asse Sardinhas.', goal: { kind: 'obter', item: 'grilled_t1', qty: 5 }, reward: { silver: 40 } },
@@ -34,7 +41,7 @@ export const MAIN_QUESTS: QuestDef[] = [
   { id: 'm13', title: 'Agricultor', hint: 'Agricultura no nível 10 abre a Alquimia.', goal: { kind: 'nivel', skill: 'agricultura', level: 10 }, reward: { silver: 80 } },
   { id: 'm14', title: 'Primeira poção', hint: 'Na Alquimia, faça Poções de vida menor e coloque no slot de poção.', goal: { kind: 'obter', item: 'potion_t1', qty: 3 }, reward: { silver: 60 } },
   { id: 'm15', title: 'Minerador', hint: 'Mineração no nível 15 libera o Cobre.', goal: { kind: 'nivel', skill: 'mineracao', level: 15 }, reward: { silver: 120 } },
-  { id: 'm16', title: 'Ferramenta de pedra', hint: 'Forje blocos de pedra e equipe a Picareta de Pedra para minerar Cobre.', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 2 }, reward: { silver: 150 } },
+  { id: 'm16', title: 'Ferramenta de cobre', hint: 'A Picareta de Pedra já tira o Cobre. Refine barras na Forja e faça a Picareta de Cobre, que dura mais e abre o Ferro.', goal: { kind: 'equipar', slot: 'ferramenta_mineracao', minTier: 2 }, reward: { silver: 150 } },
   { id: 'm17', title: 'Milharal', hint: 'Agricultura no nível 3 colhe Milho, e cada colheita dá palha junto.', goal: { kind: 'obter', item: 'grain_t1', qty: 30 }, reward: { silver: 60 } },
   { id: 'm18', title: 'Tijolo por tijolo', hint: 'Na Forja (nível 5), faça tijolos com pedra.', goal: { kind: 'obter', item: 'tijolo', qty: 15 }, reward: { silver: 80 } },
   { id: 'm19', title: 'O galinheiro', hint: 'Na Fazenda, construa o Galinheiro com tábuas, tijolos, madeira, palha e prata.', goal: { kind: 'construir', building: 'galinheiro' }, reward: { silver: 60, items: { grain_t1: 20 } } },
@@ -45,9 +52,19 @@ export const MAIN_QUESTS: QuestDef[] = [
  * Versão da lista principal. Na v2 entraram m02b e m04b (forjar antes de equipar).
  * Saves da v1 têm o índice ajustado em normalize() por esta tabela (índice v1 → índice v2).
  */
-export const MAIN_QUESTS_VERSION = 2;
+export const MAIN_QUESTS_VERSION = 3;
 export function mainIndexFromV1(i: number): number {
   return i <= 1 ? i : i === 2 ? 3 : i === 3 ? 4 : i + 2;
+}
+
+/** Ordem da v2. Na v3 (ferramentas de pedra, cabo, enxada e vara) a lista mudou de ordem e ganhou missões. */
+export const MAIN_IDS_V2 = ['m01', 'm02', 'm02b', 'm03', 'm04', 'm04b', 'm05', 'm06', 'm07', 'm08', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15', 'm16', 'm17', 'm18', 'm19', 'm20'];
+/** Índice v2 → v3: a mesma missão. Quem ia pescar sem ter vara passa antes pela enxada, pelo linho e pela vara. */
+export function mainIndexFromV2(i: number, hasRod: boolean): number {
+  const id = MAIN_IDS_V2[i];
+  if (!id) return MAIN_QUESTS.length;
+  const to = !hasRod && (id === 'm06' || id === 'm07') ? 'm05b' : id;
+  return MAIN_QUESTS.findIndex((q) => q.id === to);
 }
 
 export const DAILY_COUNT = 5;

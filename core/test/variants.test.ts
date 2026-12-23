@@ -11,7 +11,7 @@ describe('opções dentro do tier', () => {
     expect(groupOf('fish_t1_2')).toBe('fish_t1');
   });
   it('produção, caçada e perícias também ganharam opções intermediárias', () => {
-    expect(RECIPES.filter((r) => r.skill === 'serraria' && r.tier === 1).length).toBe(4);
+    expect(RECIPES.filter((r) => r.skill === 'serraria' && r.tier === 1).length).toBe(5);
     expect(HUNT_ZONES.filter((z) => z.tier === 1).map((z) => z.recommendedLevel)).toEqual([0, 3, 6, 10]);
     expect(TRAIN_ACTIONS.filter((t) => t.skill === 'nadar').map((t) => t.levelReq)).toEqual([0, 7, 13, 20, 27, 33, 40, 50, 60]);
     for (const r of RECIPES) for (const id of Object.keys(r.inputs)) expect(ITEMS[id], `${r.id} ${id}`).toBeTruthy();
@@ -38,6 +38,7 @@ describe('opções dentro do tier', () => {
     const s = newGame(T0);
     s.quests = { ...s.quests, mainProgress: 0 }; s.quests.main = MAIN_QUESTS.findIndex((q) => q.id === 'm06');
     s.xp.pesca = 1e5;
+    s.gear.ferramenta_pesca = 'ferramenta_pesca_t1';
     step(s, T0, { type: 'gather', actionId: 'pesca_fish_t1_2' });
     step(s, T0 + 120_000, { type: 'stop' });
     expect(questProgress(s, currentMainQuest(s)!)).toBeGreaterThan(0);

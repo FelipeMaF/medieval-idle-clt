@@ -3,12 +3,17 @@ import type { Command } from '@codex/core';
 import { client, type Snapshot } from './client.ts';
 import { CLOUD } from './cloud.ts';
 import { GameScene } from './art/Scene.tsx';
+import { useMusic } from './audio/music.ts';
+import { stepTrack } from './audio/tracks.ts';
+import type { QuestGo } from './view.ts';
 import { useDisguise, type Page, type Prefs, type Skin } from './disguise.ts';
 import { ArtSkin } from './art/ArtSkin.tsx';
 import { DocsSkin } from './docs/DocsSkin.tsx';
 import { ArtCharacters, DocsCharacters } from './Characters.tsx';
 import './docs/docs.css';
 import './art/art.css';
+
+export type Guide = Pick<QuestGo, 'note' | 'docsNote'>;
 
 /** Tudo que uma pele recebe. As duas mostram o mesmo estado e disparam os mesmos comandos. */
 export interface SkinProps {
@@ -23,6 +28,9 @@ export interface SkinProps {
   dismissReport: () => void;
   dismissError: () => void;
   dismissNotice: () => void;
+  /** Orientação do botão Ir das missões. Fica na tela até o jogador clicar em OK, mesmo trocando de tela ou de modo. */
+  guide: Guide | null;
+  setGuide: (g: Guide | null) => void;
   /** Volta para a tela de personagens. null quando não há (modo servidor). */
   switchCharacter: (() => void) | null;
 }
@@ -30,6 +38,12 @@ export interface SkinProps {
 export default function App() {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const d = useDisguise();
+  const [guide, setGuide] = useState<Guide | null>(null);
+  // Só dentro do jogo, onde existe o botão para desligar; no modo docs, só se a pessoa pediu.
+  useMusic({
+    on: d.prefs.music && d.chosen && (d.skin === 'art' || d.prefs.musicDocs) && !!snap.session && !!snap.state && !snap.picking,
+    volume: d.prefs.musicVolume, track: d.prefs.musicTrack, repeat: d.prefs.musicRepeat, background: d.prefs.musicBackground,
+  }, () => d.setPrefs({ ...d.prefs, musicTrack: stepTrack(d.prefs.musicTrack, 1) }));
 
   const recovery = readRecoveryToken();
   if (recovery) return <NewPassword token={recovery} />;
@@ -57,11 +71,13 @@ export default function App() {
     toggleSkin: d.toggle,
     prefs: d.prefs,
     setPrefs: d.setPrefs,
-    logout: () => client.logout(),
+    guide,
+    setGuide,
+    logout: () => { setGuide(null); client.logout(); },
     dismissReport: () => client.dismissReport(),
     dismissError: () => client.dismissError(),
     dismissNotice: () => client.dismissNotice(),
-    switchCharacter: snap.chars ? () => client.leaveToCharacters() : null,
+    switchCharacter: snap.chars ? () => { setGuide(null); client.leaveToCharacters(); } : null,
   };
   return d.skin === 'docs' ? <DocsSkin {...props} /> : <ArtSkin {...props} />;
 }
@@ -237,7 +253,7 @@ function NewPassword({ token }: { token: string }) {
   return (
     <div className="docs login">
       <form className="login-box" onSubmit={submit}>
-        <h1>Codex Docs</h1>
+        <h1>Medieval Idle CLT</h1>
         {done ? (
           <>
             <p>Senha trocada.</p>
@@ -259,13 +275,13 @@ function NewPassword({ token }: { token: string }) {
   );
 }
 
-/** Primeira tela ao abrir numa janela nova (só PC): escolhe o modo. Discreta, com o visual do modo docs. */
+/** Primeira tela ao abrir numa janela nova (só PC): escolhe o modo. */
 function ModeChooser({ choose, alwaysDocs }: { choose: (s: Skin) => void; alwaysDocs: (v: boolean) => void }) {
   const [always, setAlways] = useState(false);
   return (
     <div className="docs chooser">
       <div className="chooser-box">
-        <h1>Codex</h1>
+        <h1>Medieval Idle CLT</h1>
         <p className="muted">Como deseja abrir?</p>
         <div className="chooser-btns">
           <button onClick={() => choose('art')}>Modo Normal</button>

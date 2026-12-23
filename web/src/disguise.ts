@@ -27,13 +27,32 @@ export interface Prefs {
   villageScene: boolean;
   /** Tema escuro no modo docs (e nas telas com visual de docs: escolha do modo e entrada). */
   docsDark: boolean;
+  /** Música de fundo do modo jogo. */
+  music: boolean;
+  /** Volume da música, de 0 a 100. */
+  musicVolume: number;
+  /** Faixa atual (id em audio/tracks.ts). */
+  musicTrack: string;
+  /** Repete a faixa em vez de passar para a próxima. */
+  musicRepeat: boolean;
+  /** Continua com a aba escondida: a pessoa ouve enquanto trabalha em outra janela. */
+  musicBackground: boolean;
+  /** Toca também no modo docs. */
+  musicDocs: boolean;
+  /** Efeitos sonoros das atividades, no ritmo da cena (só no modo jogo). */
+  sfx: boolean;
+  /** Volume dos efeitos, de 0 a 100. */
+  sfxVolume: number;
 }
+
+/** Celular ou tablet (toque, sem mouse): lá não há modo docs (decisão do Felipe, 13/12). */
+export const MOBILE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches;
 
 const PREFS_KEY = 'codex.prefs';
 const SKIN_KEY = 'codex.skin';
 
 /** Padrões: nada do disfarce ligado sozinho; a pessoa decide em Configurações (pedido do Felipe, 13/12). */
-const DEFAULT_PREFS: Prefs = { alwaysDocs: false, hideOnLeave: false, villageScene: DEMO, docsDark: false };
+const DEFAULT_PREFS: Prefs = { alwaysDocs: false, hideOnLeave: false, villageScene: DEMO, docsDark: false, music: true, musicVolume: 50, musicTrack: 'old-tower-inn', musicRepeat: false, musicBackground: !MOBILE, musicDocs: false, sfx: true, sfxVolume: 40 };
 
 export function loadPrefs(): Prefs {
   try {
@@ -44,11 +63,8 @@ export function loadPrefs(): Prefs {
   } catch { return { ...DEFAULT_PREFS }; }
 }
 
-const FAVICON = {
-  docs: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#2f5bea"/><path d="M9 10h14M9 16h14M9 22h9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>'),
-  art: 'data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#3b2a14"/><path d="M8 24 22 10m-3-1 4 0 0 4M10 20l2 2" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>'),
-};
+/** O ícone do jogo é o public/favicon.svg, já apontado no index.html. */
+const DOCS_FAVICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#2f5bea"/><path d="M9 10h14M9 16h14M9 22h9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
 
 export function pageTitle(page: Page, skin: Skin): string {
   if (skin === 'art') {
@@ -108,17 +124,17 @@ export function pageFromPath(path: string): Page {
 
 /** Título da aba, ícone e endereço mudam junto com a pele. */
 function applyChrome(skin: Skin, page: Page) {
-  document.title = skin === 'docs' ? `${pageTitle(page, skin)} · Codex Docs` : `${pageTitle(page, skin)} · Projeto Codex`;
+  document.title = skin === 'docs' ? `${pageTitle(page, skin)} · Codex Docs` : `${pageTitle(page, skin)} · Medieval Idle CLT`;
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-  if (link) link.href = FAVICON[skin];
+  if (link) {
+    link.dataset.game ??= link.href;
+    link.href = skin === 'docs' ? DOCS_FAVICON : link.dataset.game;
+  }
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', skin === 'docs' ? '#ffffff' : '#1b140c');
   document.documentElement.dataset.skin = skin;
   const path = pagePath(page, skin);
   if (!DEMO && location.pathname !== path) { try { history.replaceState(null, '', path); } catch { /* iframe */ } }
 }
-
-/** Celular ou tablet (toque, sem mouse): lá não há modo docs (decisão do Felipe, 13/12). */
-export const MOBILE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches;
 
 export function useDisguise() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);

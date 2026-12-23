@@ -21,6 +21,7 @@ describe('fazenda', () => {
   it('colher milho dá palha junto', () => {
     const s = newGame(T0, 1);
     s.xp.agricultura = totalXpForLevel(3);
+    s.gear.ferramenta_agricultura = 'ferramenta_agricultura_t1';
     step(s, T0, { type: 'gather', actionId: 'agricultura_grain_t1' });
     advance(s, T0 + 60_000);
     expect(s.inventory.grain_t1).toBeGreaterThan(0);

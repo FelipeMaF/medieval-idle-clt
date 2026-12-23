@@ -32,7 +32,8 @@ export function marketListings(now: number, bought: string[] = []): Listing[] {
   const out: Listing[] = [];
   for (let i = 0; i < PER_HOUR; i++) {
     const tier = pickTier(rand());
-    const pool = GEAR_ITEMS.filter((it: ItemDef) => it.tier === tier && !it.noNpcSell);
+    // A primeira ferramenta de cada coleta não é anunciada: ela abre a habilidade, então o jogador forja a dele.
+    const pool = GEAR_ITEMS.filter((it: ItemDef) => it.tier === tier && !it.noNpcSell && !(it.toolFor && it.tier === 1));
     const item = pool[Math.floor(rand() * pool.length)];
     const price = Math.round(item.price * (2.5 + rand() * 2.5));
     const seller = SELLERS[Math.floor(rand() * SELLERS.length)];

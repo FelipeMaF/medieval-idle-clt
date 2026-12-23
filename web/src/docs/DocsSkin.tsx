@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
 import { PERICIAS, type PericiaId, goalDocsText, CRAFT_SKILLS, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
+import { stepTrack } from '../audio/tracks.ts';
 import { CLOUD } from '../cloud.ts';
 import type { Page } from '../disguise.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
-  BAG_CAPACITY, bagCount, craftRows, gearStatText, gearView, staminaInfo, trainRows, dungeonsFor, dungeonsView, farmView, questGo, marketView, questsView, rewardText, inputLabel, activityQuests, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
+  durability, gatherClosed, BAG_CAPACITY, bagCount, craftRows, gearStatText, gearView, staminaInfo, trainRows, dungeonsFor, dungeonsView, farmView, questGo, marketView, questsView, rewardText, inputLabel, activityQuests, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
 } from '../view.ts';
 
 /**
@@ -16,12 +16,6 @@ import {
  */
 export function DocsSkin(p: SkinProps) {
   const { state } = p.snap;
-  const [note, setNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!note) return;
-    const t = setTimeout(() => setNote(null), 8000);
-    return () => clearTimeout(t);
-  }, [note]);
   const link = (pg: Page, label: string, active: boolean) => (
     <li key={label}><a href="#" className={active ? 'active' : ''} onClick={(e) => { e.preventDefault(); p.setPage(pg); }}>{label}</a></li>
   );
@@ -73,7 +67,7 @@ export function DocsSkin(p: SkinProps) {
           )}
           {p.snap.notice && <p className="docs-note">{p.snap.notice} <a href="#" onClick={(e) => { e.preventDefault(); p.dismissNotice(); }}>[fechar]</a></p>}
           {p.snap.error && <p className="docs-note warn">Erro: {p.snap.error} <a href="#" onClick={(e) => { e.preventDefault(); p.dismissError(); }}>[fechar]</a></p>}
-          {note && <p className="docs-note">{note}</p>}
+          {p.guide?.docsNote && <p className="docs-note">{p.guide.docsNote} <a href="#" onClick={(e) => { e.preventDefault(); p.setGuide(null); }}>[OK]</a></p>}
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
             <p className="docs-note">{questsView(state).claimable} ticket(s) prontos para fechar. <a href="#" onClick={(e) => { e.preventDefault(); p.setPage({ name: 'missoes' }); }}>Ver roadmap</a></p>
           )}
@@ -84,7 +78,7 @@ export function DocsSkin(p: SkinProps) {
           {p.page.name === 'inventario' && <DepsPage {...p} />}
           {p.page.name === 'equipamento' && <RuntimePage {...p} />}
           {p.page.name === 'mercado' && <RegistryPage {...p} />}
-          {p.page.name === 'missoes' && <RoadmapPage {...p} setNote={setNote} />}
+          {p.page.name === 'missoes' && <RoadmapPage {...p} />}
           {p.page.name === 'fazenda' && <InfraPage {...p} />}
           {p.page.name === 'dungeons' && <StagingPage {...p} />}
           {p.page.name === 'pericias' && <PluginPage {...p} skill={p.page.skill} />}
@@ -137,6 +131,7 @@ function ModulePage(p: SkinProps & { skill: GatherSkillId }) {
       <h1>{def.docsName}</h1>
       <VersionLine state={state} id={p.skill} />
       <p>O módulo <code>{def.docsName}</code> processa pacotes de entrada em ciclos. Cada ciclo concluído incrementa o progresso de build. Endpoints de nível mais alto exigem uma versão mínima.</p>
+      {gatherClosed(state, p.skill) && <p className="docs-note">Módulo inativo: instale o driver <code>{ITEMS[`ferramenta_${p.skill}_t1`].docsName}</code> em Runtime e drivers para liberar os endpoints.</p>}
       <h2>Endpoints</h2>
       <div className="docs-table-wrap">
         <table>
@@ -147,9 +142,9 @@ function ModulePage(p: SkinProps & { skill: GatherSkillId }) {
                 <td><code>{r.def.docsName}</code></td>
                 <td>{r.def.levelReq}</td>
                 <td>{r.def.xp}</td>
-                <td>{secs(r.durationMs)}{r.byHand && !r.locked && !r.needsTool ? ' (sem driver)' : ''}</td>
+                <td>{secs(r.durationMs)}{r.byHand && !r.locked && !r.needsTool ? ' (driver genérico)' : ''}</td>
                 <td>{num(perHour(r.durationMs))} req/h</td>
-                <td>{r.locked ? <span className="muted">requer v{r.def.levelReq}</span> : r.needsTool ? <span className="muted">requer driver tier {r.def.tier}</span> : r.active ? 'em execução' : <Exec onClick={() => p.dispatch({ type: 'gather', actionId: r.def.id })} />}</td>
+                <td>{r.locked ? <span className="muted">requer v{r.def.levelReq}</span> : r.needsTool ? <span className="muted">requer {r.tool.docsName}</span> : r.active ? 'em execução' : <Exec onClick={() => p.dispatch({ type: 'gather', actionId: r.def.id })} />}</td>
               </tr>
             ))}
           </tbody>
@@ -290,7 +285,7 @@ function RuntimePage(p: SkinProps) {
             <tr key={s.slot}>
               <td><code>{(s.meta as { docs: string }).docs}</code></td>
               <td>{s.item ? <code>{s.item.docsName}</code> : <span className="muted">vazio</span>}</td>
-              <td>{s.item ? gearStatText(s.item.id, true) : '—'}</td>
+              <td>{s.item ? gearStatText(s.item.id, true) : '—'}{(() => { const d = durability(state, s.item?.id); return d ? ` (restam ${num(d.left)})` : ''; })()}</td>
               <td>{s.item && <Exec label="Remover" onClick={() => p.dispatch({ type: 'unequip', slot: s.slot })} />}</td>
             </tr>
           ))}
@@ -305,7 +300,7 @@ function RuntimePage(p: SkinProps) {
       <h2>Camadas de segurança</h2>
       {table(g.armor)}
       <h2>Drivers</h2>
-      <p>Um endpoint de tier N exige driver de tier N ou superior. Cada tier acima reduz a latência em 6%.</p>
+      <p>Cada driver atende até o tier seguinte ao dele e expira após o número de ciclos indicado; ao expirar, o pacote local de reserva é instalado.</p>
       {table(g.tools)}
       <h2>Pacotes locais</h2>
       {g.owned.length === 0 ? <p className="muted">Nenhum pacote local.</p> : (
@@ -375,7 +370,7 @@ function RegistryPage(p: SkinProps) {
 }
 
 /** Missões = roadmap (principal) e tickets do dia (diárias). */
-function RoadmapPage(p: SkinProps & { setNote: (n: string | null) => void }) {
+function RoadmapPage(p: SkinProps) {
   const v = questsView(p.snap.state);
   const row = (r: NonNullable<typeof v.main>, key: string) => (
     <tr key={r.q.id}>
@@ -384,10 +379,10 @@ function RoadmapPage(p: SkinProps & { setNote: (n: string | null) => void }) {
       <td>{num(r.progress)}/{num(r.target)}</td>
       <td>{rewardText(r.q.reward, true)}</td>
       <td>{r.claimed ? <span className="muted">fechado</span> : r.done ? <Exec label="Fechar ticket" onClick={() => p.dispatch({ type: 'claimQuest', questId: r.q.id })} /> : <Exec label="Executar" onClick={() => {
-        const g = questGo(p.snap.state, r.q.goal);
+        const g = questGo(p.snap.state, r.q.goal, r.target - r.progress);
         p.setPage(g.page);
         if (g.cmd) p.dispatch(g.cmd);
-        p.setNote(g.docsNote ?? null);
+        p.setGuide(g);
       }} />}</td>
     </tr>
   );
@@ -446,6 +441,8 @@ function ConfigPage(p: SkinProps) {
       <label className="check"><input type="checkbox" checked={p.prefs.alwaysDocs} onChange={(e) => p.setPrefs({ ...p.prefs, alwaysDocs: e.target.checked })} /> Abrir sempre nesta visualização</label>
       <label className="check"><input type="checkbox" checked={p.prefs.docsDark} onChange={(e) => p.setPrefs({ ...p.prefs, docsDark: e.target.checked })} /> Tema escuro</label>
       <label className="check"><input type="checkbox" checked={p.prefs.hideOnLeave} onChange={(e) => p.setPrefs({ ...p.prefs, hideOnLeave: e.target.checked })} /> Restaurar esta visualização ao sair</label>
+      {p.prefs.musicDocs && <p><label><input type="checkbox" checked={p.prefs.music} onChange={(e) => p.setPrefs({ ...p.prefs, music: e.target.checked })} /> Áudio de fundo</label>{' '}
+        <Exec label="Próximo item" onClick={() => p.setPrefs({ ...p.prefs, music: true, musicTrack: stepTrack(p.prefs.musicTrack, 1) })} /></p>}
       <p>Sessão: {s.kind === 'online' ? <code>{s.username}</code> : s.kind === 'cloud' ? <code>{s.auth.email}</code> : 'local'}.{' '}
         <Exec label={s.kind === 'guest' && CLOUD ? 'Autenticar' : 'Encerrar sessão'} onClick={p.logout} /></p>
       {p.switchCharacter && <p>Instância: <code>{p.snap.state.hero?.name ?? 'worker-01'}</code>. <Exec label="Trocar instância" onClick={p.switchCharacter} /></p>}
@@ -468,6 +465,7 @@ function AwayNote({ report, onClose }: { report: Report; onClose: () => void }) 
     <div className="docs-note">
       <b>Changelog desde o último acesso</b> ({duration(report.elapsedMs)}{report.capped ? `, janela de processamento limitada a ${duration(report.effectiveMs)}` : ''}): {parts.join('; ')}.
       {report.bagFull && ' Job suspenso por limite de dependências.'}
+      {Object.entries(report.broken ?? {}).map(([id, q]) => ` Driver expirado: ${ITEMS[id].docsName}${q > 1 ? ` (${num(q)}×)` : ''}.`).join('')}
       {report.stopped === 'hp' && ' Job encerrado: memória esgotada.'}
       {report.stopped === 'ingredientes' && ' Job encerrado: entradas insuficientes.'}
       {report.stopped === 'ferramenta' && ' Job encerrado: driver incompatível.'}

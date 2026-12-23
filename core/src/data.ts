@@ -88,6 +88,8 @@ export interface ItemDef {
   defense?: number;
   /** Ferramenta: para qual habilidade de coleta. */
   toolFor?: GatherSkillId;
+  /** Ferramenta: quantas coletas aguenta até quebrar. */
+  uses?: number;
   /** Nível exigido para equipar (da maior especialização, ou da habilidade da ferramenta). */
   levelReq?: number;
   /** Itens de dungeon: não podem ser vendidos à loja NPC. */
@@ -109,6 +111,7 @@ const NAMES = {
   wood: ['Pinho', 'Carvalho', 'Freixo', 'Teixo', 'Árvore-anciã'],
   fish: ['Sardinha', 'Truta', 'Salmão', 'Atum', 'Peixe-lua'],
   bar: ['Bloco de pedra', 'Barra de cobre', 'Barra de ferro', 'Barra de ouro', 'Barra de mithril'],
+  handle: ['Cabo de pinho', 'Cabo de carvalho', 'Cabo de freixo', 'Cabo de teixo', 'Cabo ancião'],
   plank: ['Tábua de pinho', 'Tábua de carvalho', 'Tábua de freixo', 'Tábua de teixo', 'Tábua anciã'],
   leather: ['Couro curtido de lobo', 'Couro curtido de javali', 'Couro curtido de urso', 'Couro curtido de wyvern', 'Couro curtido de quimera'],
   hide: ['Couro de lobo', 'Couro de javali', 'Couro de urso', 'Couro de wyvern', 'Couro de quimera'],
@@ -182,6 +185,7 @@ for (let t = 1; t <= 5; t++) {
   item({ id: `herb_t${t}`, name: NAMES.herb[i], docsName: `leaf-pack@${t}.0`, tier: t, price: p + 1 });
   item({ id: `bar_t${t}`, name: NAMES.bar[i], docsName: `ore-build@${t}.0`, tier: t, price: p * 3 });
   item({ id: `plank_t${t}`, name: NAMES.plank[i], docsName: `timber-build@${t}.0`, tier: t, price: p * 3 });
+  item({ id: `cabo_t${t}`, name: NAMES.handle[i], docsName: `grip-build@${t}.0`, tier: t, price: p * 2 });
   item({ id: `leather_t${t}`, name: `Couro curtido leve${tl}`, docsName: `hide-build@${t}.0`, tier: t, price: p * 3 + 2 });
   item({ id: `leather_t${t}_fino`, name: `Couro curtido fino${tl}`, docsName: `hide-fine-build@${t}.0`, tier: t, price: p * 3 + 2 });
   item({ id: `leather_t${t}_grosso`, name: `Couro curtido grosso${tl}`, docsName: `hide-thick-build@${t}.0`, tier: t, price: p * 3 + 5 });
@@ -207,6 +211,9 @@ export function groupMembers(base: string): string[] {
 
 // Fazenda e materiais de construção
 item({ id: 'palha', name: 'Palha', docsName: 'fiber-pack@1.0', tier: 1, price: 1 });
+// Fibra que a Agricultura libera; vira a linha da vara de pesca.
+item({ id: 'linho', name: 'Linho', docsName: 'thread-pack@1.0', tier: 1, price: 3 });
+item({ id: 'linha', name: 'Linha de linho', docsName: 'thread-build@1.0', tier: 1, price: 8 });
 item({ id: 'tijolo', name: 'Tijolo', docsName: 'block-build@1.0', tier: 1, price: 8 });
 item({ id: 'ovo', name: 'Ovo', docsName: 'shell-pack@1.0', tier: 1, price: 5 });
 item({ id: 'omelete', name: 'Omelete', docsName: 'cfg-omni@1.0', tier: 1, price: 18, kind: 'comida', food: { kind: 'xp', pct: 12 } });
@@ -262,11 +269,22 @@ export const CLASS_SET_NAMES: Record<SpecId, { set: string; docs: string; pieces
 };
 /** Armaduras T1 antigas (genéricas) viraram o conjunto do Guerreiro. */
 export const LEGACY_ITEM_IDS: Record<string, string> = { capacete_t1: 'capacete_guerreiro_t1', peitoral_t1: 'peitoral_guerreiro_t1', luvas_t1: 'luvas_guerreiro_t1', botas_t1: 'botas_guerreiro_t1' };
-/** Ferramentas: T1 de madeira; a partir da T2, do minério do tier anterior. */
-export const TOOL_MATERIAL = ['Madeira', 'Pedra', 'Cobre', 'Ferro', 'Ouro'];
+/** Ferramentas: a T1 é de pedra; cada tier usa o minério refinado e o cabo do próprio tier. */
+export const TOOL_MATERIAL = ['Pedra', 'Cobre', 'Ferro', 'Ouro', 'Mithril'];
+/** Durabilidade: quantas coletas cada tier de ferramenta aguenta. A de pedra é a que menos dura. */
+export const TOOL_USES = [500, 1200, 2500, 4500, 8000];
+/** Só estas coletas saem sem ferramenta (com um pedaço de pau). As outras abrem quando a ferramenta é equipada. */
+export const HAND_SKILLS: GatherSkillId[] = ['mineracao', 'corte'];
+/**
+ * Tier de ferramenta que um recurso pede. O recurso de tier N abre com a ferramenta do tier anterior:
+ * é com a picareta de pedra que se tira o cobre da picareta de cobre. No T1, pau serve em madeira e pedra (0).
+ */
+export function toolTierFor(skill: GatherSkillId, tier: number): number {
+  return Math.max(HAND_SKILLS.includes(skill) ? 0 : 1, tier - 1);
+}
 /** Ferramenta acima do tier do recurso: −6% no tempo por tier de diferença. */
 export const TOOL_SPEED_PER_TIER = 6;
-/** Sem ferramenta, só dá para coletar recursos T1, à mão, com o dobro do tempo. */
+/** Com o pedaço de pau (sem ferramenta), só madeira e pedra T1, com o dobro do tempo. */
 export const HAND_TIME_FACTOR = 2;
 /** Redução de dano máxima somando armadura e comida. */
 export const MAX_DEFENSE = 75;
@@ -290,8 +308,8 @@ for (let t = 1; t <= 5; t++) {
   }
   for (const skill of ['mineracao', 'corte', 'pesca', 'agricultura'] as GatherSkillId[]) {
     const slot = `ferramenta_${skill}` as GearSlot;
-    item({ id: `${slot}_t${t}`, name: `${SLOT_NAMES[slot].name} de ${TOOL_MATERIAL[i]}`, docsName: `${SLOT_NAMES[slot].docs}@${t}.0`, tier: t, kind: 'ferramenta',
-      slot, toolFor: skill, levelReq: lvl, price: PRICE[i] * 8 });
+    item({ id: `${slot}_t${t}`, name: skill === 'pesca' ? (t === 1 ? 'Vara de pesca simples' : `Vara de pesca com anzol de ${TOOL_MATERIAL[i]}`) : `${SLOT_NAMES[slot].name} de ${TOOL_MATERIAL[i]}`, docsName: `${SLOT_NAMES[slot].docs}@${t}.0`, tier: t, kind: 'ferramenta',
+      slot, toolFor: skill, uses: TOOL_USES[i], levelReq: lvl, price: PRICE[i] * 8 });
   }
 }
 for (const spec of SPECS) {
@@ -311,7 +329,6 @@ export interface GatherAction {
   /** Tempo base por ação, em ms, antes do bônus de nível. */
   baseMs: number;
   item: string;
-  tool: string;
   /** Itens que vêm junto em cada coleta (ex.: palha ao colher grãos). */
   extra?: Record<string, number>;
 }
@@ -320,13 +337,13 @@ const TIER_LEVEL = [0, 15, 30, 50, 70];
 const GATHER_XP = [10, 25, 55, 110, 200];
 const GATHER_MS = [3000, 3500, 4000, 4500, 5000];
 
-const GATHER_LINES: { skill: GatherSkillId; verb: string; names: string[]; item: string; tool: string; levels: number[]; extra?: Record<string, number> }[] = [
-  { skill: 'mineracao', verb: 'Minerar', names: NAMES.ore, item: 'ore', tool: 'Picareta', levels: TIER_LEVEL },
-  { skill: 'corte', verb: 'Cortar', names: NAMES.wood, item: 'wood', tool: 'Machado', levels: TIER_LEVEL },
-  { skill: 'pesca', verb: 'Pescar', names: NAMES.fish, item: 'fish', tool: 'Vara de pesca', levels: TIER_LEVEL },
-  { skill: 'agricultura', verb: 'Colher', names: NAMES.crop, item: 'crop', tool: 'Enxada', levels: TIER_LEVEL },
-  { skill: 'agricultura', verb: 'Colher', names: NAMES.grain, item: 'grain', tool: 'Enxada', levels: [3, 18, 33, 53, 73], extra: { palha: 1 } },
-  { skill: 'agricultura', verb: 'Colher', names: NAMES.herb, item: 'herb', tool: 'Enxada', levels: [5, 20, 40, 60, 80] },
+const GATHER_LINES: { skill: GatherSkillId; verb: string; names: string[]; item: string; levels: number[]; extra?: Record<string, number> }[] = [
+  { skill: 'mineracao', verb: 'Minerar', names: NAMES.ore, item: 'ore', levels: TIER_LEVEL },
+  { skill: 'corte', verb: 'Cortar', names: NAMES.wood, item: 'wood', levels: TIER_LEVEL },
+  { skill: 'pesca', verb: 'Pescar', names: NAMES.fish, item: 'fish', levels: TIER_LEVEL },
+  { skill: 'agricultura', verb: 'Colher', names: NAMES.crop, item: 'crop', levels: TIER_LEVEL },
+  { skill: 'agricultura', verb: 'Colher', names: NAMES.grain, item: 'grain', levels: [3, 18, 33, 53, 73], extra: { palha: 1 } },
+  { skill: 'agricultura', verb: 'Colher', names: NAMES.herb, item: 'herb', levels: [5, 20, 40, 60, 80] },
 ];
 
 export const GATHER_ACTIONS: GatherAction[] = [];
@@ -342,7 +359,6 @@ for (const line of GATHER_LINES) {
       xp: GATHER_XP[t - 1],
       baseMs: GATHER_MS[t - 1],
       item: `${line.item}_t${t}`,
-      tool: `${line.tool} T${t}`,
       ...(line.extra ? { extra: line.extra } : {}),
     });
     const names = VARIANT_NAMES[line.item as keyof typeof VARIANT_NAMES];
@@ -357,11 +373,14 @@ for (const line of GATHER_LINES) {
         xp: between(GATHER_XP, 360, t - 1, k + 1),
         baseMs: GATHER_MS[t - 1] + 250 * (k + 1),
         item: `${line.item}_t${t}_${k + 2}`,
-        tool: `${line.tool} T${t}`,
-      }));
+        }));
     }
   }
 }
+GATHER_ACTIONS.push({
+  id: 'agricultura_linho_t1', skill: 'agricultura', name: 'Colher Linho', docsName: `${SKILLS.agricultura.docsName}/thread-t1`,
+  tier: 1, levelReq: 5, xp: 0, baseMs: GATHER_MS[0], item: 'linho',
+});
 GATHER_ACTIONS.sort((a, b) => a.levelReq - b.levelReq);
 for (const a of GATHER_ACTIONS) a.xp = levelXp(10, a.levelReq);
 
@@ -399,12 +418,16 @@ for (let t = 1; t <= 5; t++) {
   RECIPES.push(
     { ...refine, id: `refinar_bar_t${t}`, name: NAMES.bar[i], docsName: `mod-forge/ore-build-t${t}`, inputs: { [`ore_t${t}`]: 2 }, output: `bar_t${t}` },
     { ...refine, skill: 'serraria', id: `refinar_plank_t${t}`, name: NAMES.plank[i], docsName: `mod-shape/timber-build-t${t}`, inputs: { [`wood_t${t}`]: 2 }, output: `plank_t${t}` },
+    { ...refine, skill: 'serraria', id: `fazer_cabo_t${t}`, name: NAMES.handle[i], docsName: `mod-shape/grip-build-t${t}`, inputs: { [`wood_t${t}`]: 2 }, output: `cabo_t${t}` },
     ...(['', '_fino', '_grosso'] as const).map((v) => ({ ...refine, id: `refinar_leather_t${t}${v}`, name: ITEMS[`leather_t${t}${v}`].name, docsName: `mod-forge/hide${v ? (v === '_fino' ? '-fine' : '-thick') : ''}-build-t${t}`, inputs: { [`hide_t${t}${v}`]: 2 }, output: `leather_t${t}${v}` })),
   );
   const base = { skill: 'forja' as const, tier: t, levelReq: TIER_LEVEL[i], xp: [20, 50, 110, 220, 400][i], baseMs: 6000 };
   for (const slot of TOOL_SLOTS) {
     const out = `${slot}_t${t}`;
-    const inputs = t === 1 ? { plank_t1: 3 } : { [`bar_t${t - 1}`]: 2, [`plank_t${t - 1}`]: 1 };
+    // Vara: dois cabos e linha (o anzol de metal entra na T2). As outras: a cabeça de minério e o cabo.
+    const inputs: Record<string, number> = slot === 'ferramenta_pesca'
+      ? { [`cabo_t${t}`]: 2, linha: 2 * t, ...(t > 1 ? { [`bar_t${t}`]: 1 } : {}) }
+      : { [`bar_t${t}`]: 2, [`cabo_t${t}`]: 1 };
     RECIPES.push({ ...base, id: `forjar_${out}`, name: ITEMS[out].name, docsName: `mod-forge/${SLOT_NAMES[slot].docs}-t${t}`, inputs, output: out });
   }
   for (const slot of ARMOR_SLOTS) {
@@ -429,6 +452,7 @@ for (let t = 1; t <= 5; t++) {
   }
 }
 RECIPES.push(
+  { id: 'linha', skill: 'forja', name: 'Linha de linho', docsName: 'mod-forge/thread', tier: 1, levelReq: 0, xp: 12, baseMs: 3000, inputs: { linho: 2 }, output: 'linha' },
   { id: 'tijolo', skill: 'forja', name: 'Tijolo', docsName: 'mod-forge/block', tier: 1, levelReq: 5, xp: 15, baseMs: 4000, inputs: { ore_t1: 3 }, output: 'tijolo' },
   { id: 'omelete', skill: 'culinaria', name: 'Omelete', docsName: 'mod-compile/omni', tier: 1, levelReq: 12, xp: 25, baseMs: 3000, inputs: { ovo: 2, crop_t1: 1 }, output: 'omelete' },
 );

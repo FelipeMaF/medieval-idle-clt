@@ -1,8 +1,8 @@
 // Service worker mínimo: guarda a "casca" do app para abrir sem internet. A API nunca é cacheada.
 // Os caminhos são relativos ao escopo, para funcionar tanto na raiz (/) quanto no GitHub Pages (/medieval-idle-clt/).
-const CACHE = 'codex-v2';
+const CACHE = 'medieval-idle-clt-v3';
 const BASE = new URL('./', self.location).pathname;
-const SHELL = ['./', 'favicon.svg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'].map((p) => new URL(p, self.location).href);
+const SHELL = ['./', 'favicon.svg', 'manifest.webmanifest', 'app-icon-192.png', 'app-icon-512.png'].map((p) => new URL(p, self.location).href);
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
   self.skipWaiting();

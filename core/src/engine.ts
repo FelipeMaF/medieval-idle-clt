@@ -1,10 +1,10 @@
 import { groupOf, groupMembers,
   ACTION_BY_ID, BAG_CAPACITY, LEGACY_ITEM_IDS, BUILDING_BY_ID, RARE_MULT, SKILL_CHECK_BASE, SKILL_CHECK_CAP, SKILL_CHECK_PER_LEVEL, STAMINA_MAX, STAMINA_REGEN_FULL_MS, TRAIN_BY_ID, type DungeonDef, HAND_TIME_FACTOR, DEFAULT_AUTO_POTION_PCT, FOOD_BUFF_MS, HP_BASE, HP_PER_SPEC_LEVEL, HP_REGEN_FULL_MS,
-  ITEMS, MAX_DEFENSE, MAX_LEVEL, OFFLINE_CAP_MS, RECIPE_BY_ID, SKILLS, SPECS, TOOL_SPEED_PER_TIER, ZONE_BY_ID,
+  ITEMS, toolTierFor, MAX_DEFENSE, MAX_LEVEL, OFFLINE_CAP_MS, RECIPE_BY_ID, SKILLS, SPECS, TOOL_SPEED_PER_TIER, ZONE_BY_ID,
   type GatherAction, type GatherSkillId, type HuntZone, type Recipe, type SkillId, type SpecId,
 } from './data.ts';
 import { marketListings } from './market.ts';
-import { MAIN_QUESTS, MAIN_QUESTS_VERSION, dailyQuests, dayIndex, goalTarget, mainIndexFromV1, type QuestDef } from './quests.ts';
+import { MAIN_QUESTS, MAIN_QUESTS_VERSION, dailyQuests, dayIndex, goalTarget, mainIndexFromV1, mainIndexFromV2, MAIN_IDS_V2, type QuestDef } from './quests.ts';
 import type { Hero } from './hero.ts';
 
 // ---------- XP e níveis ----------
@@ -82,6 +82,10 @@ export interface GameState {
   lastStop: StopReason | null;
   /** Equipado: slot → item. Itens equipados saem do inventário. */
   gear: Record<string, string | null>;
+  /** Desgaste: ferramenta → coletas já feitas com a unidade em uso. Tirar e pôr de volta não conserta. */
+  wear: Record<string, number>;
+  /** Última ferramenta que quebrou sem reserva na mochila (some ao equipar outra). */
+  broken: string | null;
   /** Anúncios do mercado já comprados (ids da hora atual). */
   bought: string[];
   /** Missões: índice da principal atual e contadores; diárias do dia `day`. */
@@ -115,10 +119,18 @@ export function normalize(s: GameState): GameState {
   s.lastStop ??= null;
   s.bought ??= [];
   s.quests ??= { main: 0, mainProgress: 0, day: dayIndex(s.lastUpdate), daily: {}, claimed: [], v: MAIN_QUESTS_VERSION };
-  if ((s.quests.v ?? 1) < 2) s.quests = { ...s.quests, main: mainIndexFromV1(s.quests.main), v: 2 };
   s.farm ??= {};
   s.stamina ??= STAMINA_MAX;
-  s.gear ??= {}; // o herói começa sem nada: coleta T1 à mão e forja as primeiras ferramentas
+  s.gear ??= {}; // o herói começa sem nada: coleta madeira e pedra com um pau e forja as primeiras ferramentas
+  s.wear ??= {};
+  s.broken ??= null;
+  if ((s.quests.v ?? 1) < 2) s.quests = { ...s.quests, main: mainIndexFromV1(s.quests.main), v: 2 };
+  if (s.quests.v! < 3) {
+    const main = mainIndexFromV2(s.quests.main, !!s.gear.ferramenta_pesca);
+    // a contagem só continua se a missão ainda for a mesma, com a mesma meta
+    const same = MAIN_QUESTS[main]?.id === MAIN_IDS_V2[s.quests.main] && MAIN_QUESTS[main]?.id !== 'm02';
+    s.quests = { ...s.quests, main, mainProgress: same ? s.quests.mainProgress : 0, v: 3 };
+  }
   // armaduras T1 genéricas antigas viraram o conjunto do Guerreiro
   for (const [oldId, newId] of Object.entries(LEGACY_ITEM_IDS)) {
     if (s.inventory[oldId]) { s.inventory[newId] = (s.inventory[newId] ?? 0) + s.inventory[oldId]; delete s.inventory[oldId]; }
@@ -178,6 +190,37 @@ export function toolTier(s: GameState, skill: GatherSkillId): number {
   return id ? ITEMS[id]?.tier ?? 0 : 0;
 }
 
+/** Coletas que a ferramenta ainda aguenta (a unidade em uso; as outras da mochila estão novas). */
+export function toolUsesLeft(s: GameState, itemId: string): number {
+  return Math.max(0, (ITEMS[itemId]?.uses ?? 0) - (s.wear?.[itemId] ?? 0));
+}
+
+/** Preço de venda à loja: a última unidade de uma ferramenta gasta vale na proporção do que resta dela. */
+export function sellValue(s: GameState, itemId: string, qty: number): number {
+  const it = ITEMS[itemId];
+  const lastWorn = !!it.uses && !!s.wear?.[itemId] && qty >= (s.inventory[itemId] ?? 0) && !Object.values(s.gear).includes(itemId);
+  return lastWorn ? (qty - 1) * it.price + Math.floor((it.price * toolUsesLeft(s, itemId)) / it.uses!) : qty * it.price;
+}
+
+/** Desgasta a ferramenta em uso. Se quebrar, pega a reserva da mochila (a igual primeiro, depois a melhor que der para usar). */
+function wearTool(s: GameState, r: Report, skill: GatherSkillId) {
+  const slot = `ferramenta_${skill}`;
+  const id = s.gear[slot];
+  if (!id || !ITEMS[id]?.uses) return;
+  s.wear[id] = (s.wear[id] ?? 0) + 1;
+  if (s.wear[id] < ITEMS[id].uses!) return;
+  delete s.wear[id];
+  r.broken[id] = (r.broken[id] ?? 0) + 1;
+  const spare = Object.keys(s.inventory)
+    .filter((x) => s.inventory[x] > 0 && ITEMS[x]?.slot === slot && canEquipLevel(s, x))
+    .sort((a, b) => Number(b === id) - Number(a === id) || ITEMS[b].tier - ITEMS[a].tier)[0];
+  s.gear[slot] = spare ?? null;
+  if (spare) {
+    s.inventory[spare] -= 1;
+    if (s.inventory[spare] <= 0) delete s.inventory[spare];
+  } else s.broken = id;
+}
+
 /** Nível exigido para equipar: armadura usa a maior especialização; ferramenta, a habilidade dela. */
 export function canEquipLevel(s: GameState, itemId: string): boolean {
   const it = ITEMS[itemId];
@@ -227,14 +270,14 @@ export function damagePerKill(z: HuntZone, specLevel: number, defensePct = 0): n
   return z.damage * factor * (1 - defensePct / 100);
 }
 
-/** Dá para coletar? Tier N pede ferramenta T(N) ou melhor; T1 também sai à mão. */
+/** Dá para coletar com a ferramenta equipada (ou com o pau, em madeira e pedra T1)? */
 export function canGather(s: GameState, def: GatherAction): boolean {
-  return toolTier(s, def.skill) >= def.tier || def.tier === 1;
+  return toolTier(s, def.skill) >= toolTierFor(def.skill, def.tier);
 }
 
-/** Tempo de coleta com o bônus da ferramenta (−6% por tier acima do recurso); à mão leva o dobro. */
+/** Tempo de coleta com o bônus da ferramenta (−6% por tier acima do recurso); com o pau leva o dobro. */
 export function gatherWithToolMs(s: GameState, def: GatherAction): number {
-  if (toolTier(s, def.skill) === 0) return Math.round(gatherDurationMs(def, skillLevel(s, def.skill)) * HAND_TIME_FACTOR);
+  if (toolTier(s, def.skill) === 0 && toolTierFor(def.skill, def.tier) === 0) return Math.round(gatherDurationMs(def, skillLevel(s, def.skill)) * HAND_TIME_FACTOR);
   const extra = Math.max(0, toolTier(s, def.skill) - def.tier);
   return Math.round(gatherDurationMs(def, skillLevel(s, def.skill)) * (1 - (TOOL_SPEED_PER_TIER / 100) * extra));
 }
@@ -269,6 +312,8 @@ export interface Report {
   xp: Partial<Record<SkillId, number>>;
   levelUps: { skill: SkillId; from: number; to: number }[];
   items: Record<string, number>;
+  /** Ferramentas que quebraram. */
+  broken: Record<string, number>;
   /** Itens gastos (ingredientes, comidas, poções). */
   used: Record<string, number>;
   silver: number;
@@ -278,7 +323,7 @@ export interface Report {
 }
 
 function emptyReport(elapsedMs: number, effectiveMs: number): Report {
-  return { elapsedMs, effectiveMs, capped: elapsedMs > effectiveMs, actions: 0, xp: {}, levelUps: [], items: {}, used: {}, silver: 0, bagFull: false, stopped: null };
+  return { elapsedMs, effectiveMs, capped: elapsedMs > effectiveMs, actions: 0, xp: {}, levelUps: [], items: {}, broken: {}, used: {}, silver: 0, bagFull: false, stopped: null };
 }
 
 function addItem(s: GameState, r: Report, id: string, qty: number) {
@@ -402,6 +447,8 @@ function completeOne(s: GameState, a: Activity, r: Report): 'bag' | StopReason |
     addItem(s, r, def.item, 1);
     for (const [id, q] of Object.entries(def.extra ?? {})) addItem(s, r, id, q);
     addXp(s, r, def.skill, def.xp);
+    wearTool(s, r, def.skill);
+    if (!canGather(s, def)) { r.actions++; return 'ferramenta'; }
   } else if (a.kind === 'craft') {
     const rec = RECIPE_BY_ID[a.recipeId];
     if (!hasInputs(s, rec)) return 'ingredientes';
@@ -597,7 +644,7 @@ export function applyCommand(s: GameState, cmd: Command): void {
       const def = ACTION_BY_ID[cmd.actionId];
       if (!def) throw new CommandError('Ação desconhecida');
       if (skillLevel(s, def.skill) < def.levelReq) throw new CommandError(`Requer nível ${def.levelReq}`);
-      if (!canGather(s, def)) throw new CommandError(`Requer ${ITEMS[`ferramenta_${def.skill}_t${def.tier}`].name} ou melhor`);
+      if (!canGather(s, def)) throw new CommandError(`Requer ${ITEMS[`ferramenta_${def.skill}_t${toolTierFor(def.skill, def.tier)}`].name} ou melhor`);
       s.activity = { kind: 'gather', actionId: def.id, progressMs: 0 };
       s.lastStop = null;
       return;
@@ -636,9 +683,12 @@ export function applyCommand(s: GameState, cmd: Command): void {
       if (!item) throw new CommandError('Item desconhecido');
       if (item.noNpcSell) throw new CommandError('Itens de dungeon não podem ser vendidos à loja');
       if (qty <= 0 || qty > have) throw new CommandError('Quantidade inválida');
+      s.silver += sellValue(s, item.id, qty);
       s.inventory[cmd.itemId] = have - qty;
-      if (s.inventory[cmd.itemId] === 0) delete s.inventory[cmd.itemId];
-      s.silver += qty * item.price;
+      if (s.inventory[cmd.itemId] === 0) {
+        delete s.inventory[cmd.itemId];
+        if (!Object.values(s.gear).includes(item.id)) delete s.wear[item.id];
+      }
       return;
     }
     case 'slot': {
@@ -686,6 +736,7 @@ export function applyCommand(s: GameState, cmd: Command): void {
       if (s.inventory[it.id] === 0) delete s.inventory[it.id];
       if (prev) s.inventory[prev] = (s.inventory[prev] ?? 0) + 1;
       s.gear[it.slot] = it.id;
+      if (s.broken && ITEMS[s.broken]?.slot === it.slot) s.broken = null;
       s.hp = Math.min(s.hp, maxHp(s));
       return;
     }

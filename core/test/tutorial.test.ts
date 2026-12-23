@@ -38,11 +38,12 @@ describe('tutorial: forjar antes de equipar', () => {
     expect(at(2)).toBe('m03'); // equipar machado
     expect(at(3)).toBe('m04');
     expect(at(4)).toBe('m05'); // equipar picareta
-    expect(at(5)).toBe('m06');
+    expect(at(5)).toBe('m05b'); // ia pescar sem vara: passa pela enxada e pelo linho
+    expect(at(7)).toBe('m08');
     expect(at(19)).toBe('m20');
     // save novo não é remapeado
     const s = newGame(T0, 1);
     s.quests.main = 4;
-    expect(currentMainQuest(normalize(s))!.id).toBe('m04');
+    expect(currentMainQuest(normalize(s))!.id).toBe(MAIN_QUESTS[4].id);
   });
 });

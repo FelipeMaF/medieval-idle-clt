@@ -11,7 +11,7 @@ import { useEffect, useRef } from 'react';
  * Parallax leve pelo mouse/inclinação e animações em CSS (nuvens, fumaça, bandeiras, água, partículas).
  * É um placeholder: a ideia é trocar cada camada por arte de verdade sem mudar a estrutura.
  */
-export type HeroTool = 'sword' | 'pickaxe' | 'axe' | 'rod' | 'hoe' | 'hammer' | 'saw' | 'spoon' | 'pick' | 'staff' | 'holystaff' | 'bow' | 'mace' | null;
+export type HeroTool = 'stick' | 'sword' | 'pickaxe' | 'axe' | 'rod' | 'hoe' | 'hammer' | 'saw' | 'spoon' | 'pick' | 'staff' | 'holystaff' | 'bow' | 'mace' | null;
 /** Roupa do herói. Por enquanto uma por classe; no futuro, montada a partir do equipamento. */
 export type Outfit = 'guerreiro' | 'mago' | 'arqueiro' | 'clerigo';
 /** Como o braço se mexe trabalhando: golpe de cima para baixo, vai e vem (serrote), mexer (panela), parado (vara). */
@@ -151,9 +151,10 @@ function darkenHex(c: string, t: number) {
 /**
  * Herói em camadas: corpo (pele + saia de palha) e, por cima, cada peça equipada
  * (botas, peitoral, luvas, capacete) desenhada pelo conjunto e tier dela.
+ * Cada peça desenha só a parte do corpo dela: o peitoral não traz calça, botas nem capa.
  */
-function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: { tool: HeroTool; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; hero?: HeroDef; gear?: WornGear }) {
-  const strike = tool ? STRIKE[tool] : undefined;
+function Hero({ tool, scene, working, anim, x = 640, flip = false, hero, gear = {} }: { tool: HeroTool; scene?: SceneId; working: boolean; anim: HeroAnim; x?: number; flip?: boolean; hero?: HeroDef; gear?: WornGear }) {
+  const strike = tool === 'stick' ? scene && STICK_STRIKE[scene] : tool ? STRIKE[tool] : undefined;
   const skin = hero?.look.skin ?? '#e0b48a';
   const skinDark = darkenHex(skin, 0.15);
   const fem = hero?.sex === 'feminino';
@@ -165,24 +166,20 @@ function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: {
       style={strike ? { ['--a2' as string]: `${strike.arm}deg`, ['--w2' as string]: `${strike.wrist}deg` } : undefined}>
       <ellipse cx={0} cy={0} rx={55} ry={12} fill="#000" opacity={0.3} />
       <g className="hero-body">
-        {c && <path className="cape" d="M-30 -150 Q-62 -70 -48 -6 L36 -6 Q44 -80 26 -150 Z" fill={c.cape} />}
-        {/* pernas: pele; botas por cima */}
+        {/* pernas: pele; botas por cima (só se as botas estiverem equipadas) */}
         <g className="layer-legs">
-          {/* com peitoral, calça da cor do conjunto; sem nada, pele */}
-          <rect x={-22} y={-62} width={17} height={58} rx={5} fill={c && !robe ? darkenHex(c.main, 0.45) : skin} />
-          <rect x={6} y={-62} width={17} height={58} rx={5} fill={c && !robe ? darkenHex(c.main, 0.45) : skin} />
+          <rect x={-22} y={-62} width={17} height={58} rx={5} fill={skin} />
+          <rect x={6} y={-62} width={17} height={58} rx={5} fill={skin} />
           <rect x={-24} y={-8} width={20} height={8} rx={4} fill={skinDark} />
           <rect x={4} y={-8} width={20} height={8} rx={4} fill={skinDark} />
           {boots && <Boots p={boots} />}
         </g>
-        {/* saia de palha: o que o herói veste sem equipamento; o peitoral cobre com a barra da peça */}
-        {c && !robe ? (
-          <path className="layer-skirt" d="M-31 -80 L31 -80 L34 -48 Q0 -42 -34 -48 Z" fill={c.dark} />
-        ) : !c && <g className="layer-skirt">
+        {/* saia de palha: o que o herói veste sempre; o peitoral cobre só o tronco (a túnica do mago/clérigo cobre a saia) */}
+        <g className="layer-skirt">
           <path d="M-31 -78 L31 -78 L36 -36 Q0 -30 -36 -36 Z" fill="#d6b25e" />
           {[-30, -22, -14, -6, 2, 10, 18, 26].map((sx) => <path key={sx} d={`M${sx} -76 L${sx + 2} -36`} stroke="#a8843a" strokeWidth={2} />)}
           <rect x={-32} y={-82} width={64} height={7} rx={3} fill="#a8843a" />
-        </g>}
+        </g>
         <g className="layer-torso">
           <rect x={-30} y={-150} width={60} height={74} rx={14} fill={skin} />
           {!chest && (fem
@@ -194,7 +191,8 @@ function Hero({ tool, working, anim, x = 640, flip = false, hero, gear = {} }: {
         <rect x={-42} y={-142} width={16} height={62} rx={8} fill={skinDark} />
         {c && <rect x={-42} y={-142} width={16} height={26} rx={8} fill={c.dark} />}
         {gloves && <rect x={-42} y={-102} width={16} height={22} rx={6} fill={darkenHex(setColors(gloves).main, 0.15)} />}
-        {chest?.set === 'arqueiro' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
+        {/* aljava: vai com o arco, não com o peitoral */}
+        {tool === 'bow' && <g transform="translate(-34 -150) rotate(-20)"><rect x={-8} y={0} width={16} height={50} rx={4} fill="#7a5230" />{[-4, 1, 6].map((dx) => <path key={dx} d={`M${dx} 0 v-14 l-4 -6 M${dx} -14 l4 -6`} stroke="#e8e0cc" strokeWidth={2} fill="none" />)}</g>}
         <g className="layer-head">
           {/* a mesma cabeça do retrato criado (de frente), em escala */}
           <g transform="translate(0 -176) scale(0.6) translate(-100 -106)">
@@ -272,11 +270,18 @@ const STRIKE: Partial<Record<NonNullable<HeroTool>, { arm: number; wrist: number
   sword: { arm: -28, wrist: 30 },
   mace: { arm: -28, wrist: 30 },
 };
+/** O pau não tem cabeça: a ponta dele é que bate, então a pose depende do alvo da cena. */
+const STICK_STRIKE: Partial<Record<SceneId, { arm: number; wrist: number }>> = {
+  bosque: { arm: -45, wrist: 50 },
+  mina: { arm: -85, wrist: 130 },
+};
 const HERO_X: Partial<Record<SceneId, number>> = { bosque: 595, mina: 570, plantacao: 695, forja: 635, cacada: 565, lago: 600, serraria: 613, cozinha: 640, alquimia: 640, 'p-cadeado': 718, 'p-porta': 580 };
 
 function toolShape(tool: HeroTool) {
   const handle = (h = 90) => <rect x={-4} y={-h + 20} width={8} height={h} fill="#6b4524" />;
   switch (tool) {
+    case 'stick':
+      return <g><path d="M-4 18 L-5 -30 L-3 -70 L4 -72 L5 -34 L4 18 Z" fill="#7a5230" /><path d="M4 -40 L13 -50 L15 -46 L5 -33 Z" fill="#6b4524" /><path d="M-1 10 L-1 -60" stroke="#5b3a1e" strokeWidth={1.5} /></g>;
     case 'pickaxe':
       return <g>{handle()}<path d="M-40 -64 Q0 -92 40 -64 L36 -58 Q0 -80 -36 -58 Z" fill="#9aa0a6" /></g>;
     case 'axe':
@@ -495,7 +500,7 @@ function Bosque({ working }: { working: boolean }) {
 }
 
 /** Lago: margem, píer de madeira, boia que balança e às vezes afunda. */
-function Lago({ working }: { working: boolean }) {
+function Lago({ working, rod }: { working: boolean; rod: boolean }) {
   return (
     <>
       <Sky /><Clouds /><Hills />
@@ -508,14 +513,13 @@ function Lago({ working }: { working: boolean }) {
         <path d="M0 720 V600 Q200 560 420 610 L520 640 V720 Z" fill="#7a9a4a" />
         <rect x="430" y="610" width="320" height="22" fill="#7a5230" />
         {[450, 560, 670, 735].map((x) => <rect key={x} x={x} y="620" width="14" height="100" fill="#5b3a1e" />)}
-        {/* boia */}
-        <g className={working ? 'bobber bite' : 'bobber'} transform="translate(940 560)">
+        {/* boia e linha: só com a vara na mão */}
+        {rod && <g className={working ? 'bobber bite' : 'bobber'} transform="translate(940 560)">
           <ellipse cx="0" cy="10" rx="26" ry="6" className="ripple-static" fill="none" stroke="#cfeaf6" strokeWidth="2" />
           <circle cx="0" cy="0" r="9" fill="#d43f2f" /><rect x="-9" y="0" width="18" height="6" fill="#fff" />
-        </g>
-        {/* linha da vara até a boia */}
-        <path d="M800 335 Q900 420 940 552" stroke="#e9e9e9" strokeWidth="1.6" fill="none" opacity=".8" />
-        {[0, 1, 2].map((k) => <ellipse key={k} className="ripple" cx={940} cy={570} rx={20} ry={5} style={{ animationDelay: `${-k}s` }} />)}
+        </g>}
+        {rod && <path d="M800 335 Q900 420 940 552" stroke="#e9e9e9" strokeWidth="1.6" fill="none" opacity=".8" />}
+        {rod && [0, 1, 2].map((k) => <ellipse key={k} className="ripple" cx={940} cy={570} rx={20} ry={5} style={{ animationDelay: `${-k}s` }} />)}
       </g>
     </>
   );
@@ -848,7 +852,7 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outf
     switch (scene) {
       case 'mina': return <Mina working={working} />;
       case 'bosque': return <Bosque working={working} />;
-      case 'lago': return <Lago working={working} />;
+      case 'lago': return <Lago working={working} rod={tool === 'rod'} />;
       case 'plantacao': return <Plantacao working={working} />;
       case 'serraria': return <Serraria working={working} />;
       case 'forja': return <Forja working={working} />;
@@ -888,7 +892,7 @@ export function GameScene({ scene, tool, anim, working, tier = 1, hens = 0, outf
         <g className="layer l4">
           {scene !== 'fazenda' && (swimming
             ? <g clipPath="url(#water-cut)" className="swim"><Hero tool={null} working={working} anim="push" x={760} hero={hero} gear={gear} /></g>
-            : <Hero tool={tool} working={working} anim={anim} hero={hero} gear={gear} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
+            : <Hero tool={tool} scene={scene} working={working} anim={anim} hero={hero} gear={gear} x={ranged ? 430 : HERO_X[scene] ?? 640} />)}
           {scene === 'vila' && <VilaFront />}
           {MOTES.map((m, i) => (
             <circle key={i} className="mote" cx={m.x} cy={m.y} r={2.5} style={{ animationDuration: `${m.d}s`, animationDelay: `${m.delay}s` }} />

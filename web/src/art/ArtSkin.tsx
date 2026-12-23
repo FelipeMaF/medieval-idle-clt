@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { classSetBonus, RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
+import { classSetBonus, RECIPE_BY_ID, ZONE_BY_ID, TRAIN_BY_ID, PERICIAS, RARE_MULT, type PericiaId, gatherDurationMs, skillLevel, CRAFT_SKILLS, FOOD_BUFF_MS, SLOT_NAMES, goalText, GATHER_SKILLS, HAND_SKILLS, ITEMS, SKILLS, SPECS, type CraftSkillId, type GatherSkillId, type Report, type SkillId, type SpecId } from '@codex/core';
 import type { SkinProps } from '../App.tsx';
 import { CLOUD } from '../cloud.ts';
 import { duration, num, pct, perHour, secs } from '../format.ts';
 import {
-  inputLabel, activityQuests, staminaInfo, trainRows, dungeonsFor, dungeonsView, craftVerb, farmView, questGo, BAG_CAPACITY, BASIC_WEAPON, bagCount, craftRows, gearStatText, gearView, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
+  inputLabel, durability, gatherClosed, sellValue, activityQuests, staminaInfo, trainRows, dungeonsFor, dungeonsView, craftVerb, farmView, questGo, BAG_CAPACITY, BASIC_WEAPON, bagCount, craftRows, gearStatText, gearView, marketView, questsView, rewardText, currentActivity, foodEffectText, gatherRows, hpInfo, huntRows, inventoryRows, isUnlocked, skillInfo, slotOptions, totalLevel,
 } from '../view.ts';
 import { client } from '../client.ts';
 import { MOBILE } from '../disguise.ts';
+import { effectFor } from '../audio/effects.ts';
+import { MusicButtons, MusicControls, SfxControls } from '../audio/MusicPanel.tsx';
+import { useSfx } from '../audio/sfx.ts';
 import { GameScene, type SceneProps, type WornGear } from './Scene.tsx';
 import { Portrait } from './Portrait.tsx';
+import { heldTool } from './held.ts';
 
 /** Modo jogo: painéis, ícones e cor. Lê o mesmo estado do modo docs. */
 export function ArtSkin(p: SkinProps) {
   const { state } = p.snap;
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (pg: SkinProps['page']) => { p.setPage(pg); setMenuOpen(false); };
-  const [note, setNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!note) return;
-    const t = setTimeout(() => setNote(null), 8000);
-    return () => clearTimeout(t);
-  }, [note]);
+  const stage = useRef<HTMLDivElement>(null);
+  const scene = sceneFor(p);
+  const activity = currentActivity(state);
+  const working = !!activity && !activity.full;
+  useSfx(stage, { on: p.prefs.sfx && p.prefs.villageScene && working, volume: p.prefs.sfxVolume, effect: effectFor(scene.scene, scene.tool) });
 
   return (
     <div className="art">
@@ -31,13 +34,14 @@ export function ArtSkin(p: SkinProps) {
           ? <button type="button" className="art-hero-chip" onClick={p.switchCharacter} title="Trocar personagem">
               <Portrait race={state.hero.race} sex={state.hero.sex} look={state.hero.look} size={34} zoom /><span className="hide-sm">{state.hero.name}</span>
             </button>
-          : <div className="art-logo"><span className="hide-sm">Projeto Codex</span></div>}
+          : <div className="art-logo"><span className="hide-sm">Medieval Idle CLT</span></div>}
         <div className="art-stat" title="Prata"><Coin /> {num(state.silver)}</div>
         <div className="art-stat" title="Nível total">⭐ {num(totalLevel(state))}</div>
         <div className="art-stat" title="Vida">❤️ {num(hpInfo(state).hp)}/{num(hpInfo(state).max)}</div>
         <div className="art-stat hide-sm" title="Stamina">⚡ {staminaInfo(state).value}/{staminaInfo(state).max}</div>
         <div className="art-stat hide-sm" title="Mochila">🎒 {num(bagCount(state))}{Number.isFinite(BAG_CAPACITY) ? `/${num(BAG_CAPACITY)}` : ''}</div>
         <button className="art-disguise" onClick={() => p.setPrefs({ ...p.prefs, villageScene: !p.prefs.villageScene })} title="Cena da vila (teste)">🏰</button>
+        <MusicButtons prefs={p.prefs} setPrefs={p.setPrefs} />
         {!MOBILE && <button className="art-disguise" onClick={p.toggleSkin} title="Modo docs (Esc Esc)">📄</button>}
       </header>
 
@@ -46,7 +50,7 @@ export function ArtSkin(p: SkinProps) {
           <div className="art-side-title">Coleta</div>
           {GATHER_SKILLS.map((id) => (
             <SideItem key={id} active={p.page.name === 'habilidades' && p.page.skill === id} onClick={() => go({ name: 'habilidades', skill: id })}
-              icon={SKILLS[id].icon} label={SKILLS[id].name} level={skillInfo(state, id).level} />
+              icon={gatherClosed(state, id) ? '🔒' : SKILLS[id].icon} label={SKILLS[id].name} level={gatherClosed(state, id) ? undefined : skillInfo(state, id).level} />
           ))}
           <div className="art-side-title">Produção</div>
           {CRAFT_SKILLS.map((id) => (
@@ -76,13 +80,13 @@ export function ArtSkin(p: SkinProps) {
 
         <main className="art-main">
           {p.prefs.villageScene
-            ? <div className="stage"><GameScene {...sceneFor(p)} hero={state.hero} gear={wornGear(state)} working={!!currentActivity(state) && !currentActivity(state)!.full} /></div>
+            ? <div className="stage" ref={stage}><GameScene {...scene} hero={state.hero} gear={wornGear(state)} working={working} /></div>
             : null}
           <ActivityBar {...p} />
           {questsView(state).claimable > 0 && p.page.name !== 'missoes' && (
             <div className="art-banner reward" onClick={() => p.setPage({ name: 'missoes' })}>🎁 {questsView(state).claimable} missão(ões) pronta(s) para resgatar</div>
           )}
-          {note && <div className="art-banner info" onClick={() => setNote(null)}>🧭 {note}</div>}
+          {p.guide?.note && <div className="art-banner info guide" role="status"><span>🧭 {p.guide.note}</span><button className="art-btn" onClick={() => p.setGuide(null)}>OK</button></div>}
           {p.snap.offline && <div className="art-banner warn">Sem conexão com o servidor. Tentando de novo…</div>}
           {p.snap.notice && <div className="art-banner" onClick={p.dismissNotice}>{p.snap.notice} <span className="muted">(tocar para fechar)</span></div>}
           {p.snap.error && <div className="art-banner warn" onClick={p.dismissError}>{p.snap.error} <span className="muted">(tocar para fechar)</span></div>}
@@ -92,7 +96,7 @@ export function ArtSkin(p: SkinProps) {
           {p.page.name === 'inventario' && <InventoryPage {...p} />}
           {p.page.name === 'equipamento' && <GearPage {...p} />}
           {p.page.name === 'mercado' && <MarketPage {...p} />}
-          {p.page.name === 'missoes' && <QuestsPage {...p} setNote={setNote} />}
+          {p.page.name === 'missoes' && <QuestsPage {...p} />}
           {p.page.name === 'fazenda' && <FarmPage {...p} />}
           {p.page.name === 'dungeons' && <DungeonsPage {...p} />}
           {p.page.name === 'pericias' && <PericiasPage {...p} skill={p.page.skill} />}
@@ -102,7 +106,7 @@ export function ArtSkin(p: SkinProps) {
 
       <LevelToast {...p} />
       {p.snap.awayReport && <AwayModal report={p.snap.awayReport} onClose={p.dismissReport} />}
-      {!p.snap.awayReport && <WelcomeModal key={welcomeKey(p.snap.state)} {...p} setNote={setNote} />}
+      {!p.snap.awayReport && <WelcomeModal key={welcomeKey(p.snap.state)} {...p} />}
     </div>
   );
 }
@@ -138,6 +142,9 @@ const PERICIA_SCENE: Record<PericiaId, SceneChoice> = {
 
 /** Cena do topo: a da atividade em curso; parado, a da tela aberta. */
 function sceneFor(p: SkinProps): SceneChoice {
+  return heldTool(p.snap.state, baseScene(p));
+}
+function baseScene(p: SkinProps): SceneChoice {
   const { state } = p.snap;
   const a = state.activity;
   if (a?.kind === 'gather') return GATHER_SCENE[a.actionId.split('_')[0] as GatherSkillId] ?? VILA;
@@ -168,10 +175,11 @@ function SideItem(props: { active: boolean; onClick: () => void; icon: string; l
 function ActivityBar(p: SkinProps) {
   const act = currentActivity(p.snap.state);
   const stop = p.snap.state.lastStop;
+  const broken = p.snap.state.broken && ITEMS[p.snap.state.broken].name;
   if (!act) {
     const msg = stop === 'hp' ? 'A caçada parou: o HP chegou a 0. O herói está descansando para recuperar.'
       : stop === 'ingredientes' ? 'A produção parou: acabaram os ingredientes.'
-      : stop === 'ferramenta' ? 'A coleta parou: falta a ferramenta do tier certo.'
+      : stop === 'ferramenta' ? (broken ? `A coleta parou: ${broken} quebrou e não há reserva na mochila.` : 'A coleta parou: falta a ferramenta certa.')
       : stop === 'stamina' ? 'O treino parou: a Stamina acabou. Ela volta com o tempo.'
       : stop === 'concluido' ? 'Produção concluída: a quantidade pedida ficou pronta.'
       : 'O herói está parado. Escolha uma coleta, uma produção ou uma caçada.';
@@ -179,6 +187,9 @@ function ActivityBar(p: SkinProps) {
   }
   const hp = hpInfo(p.snap.state);
   const quests = activityQuests(p.snap.state);
+  const a = p.snap.state.activity;
+  const toolSlot = a?.kind === 'gather' ? `ferramenta_${act.skill}` : null;
+  const tool = toolSlot ? p.snap.state.gear[toolSlot] : null;
   return (
     <div className="art-activity">
       <span className="ico">{SKILLS[act.skill].icon}</span>
@@ -186,6 +197,8 @@ function ActivityBar(p: SkinProps) {
         <div className="art-activity-label">{act.full ? 'Mochila cheia: venda ou libere espaço' : act.label}</div>
         <div className="bar"><div className="fill" style={{ width: pct(act.fraction) }} /></div>
         {act.kind === 'hunt' && <div className="bar hp" title="Vida"><div className="fill" style={{ width: pct(hp.fraction) }} /></div>}
+        {tool && <Durability state={p.snap.state} itemId={tool} named />}
+        {toolSlot && !tool && <div className="small warn-text">{broken && ITEMS[p.snap.state.broken!].slot === toolSlot ? `${broken} quebrou. ` : ''}Usando um pedaço de pau: 2× mais lento.</div>}
       </div>
       <span className="muted">{secs(act.durationMs)}</span>
       <button className="art-btn ghost" onClick={() => p.dispatch({ type: 'stop' })}>Parar</button>
@@ -201,6 +214,18 @@ function ActivityBar(p: SkinProps) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Barra de durabilidade da ferramenta: coletas que faltam até quebrar e reservas iguais na mochila. */
+function Durability({ state, itemId, named = false }: { state: SkinProps['snap']['state']; itemId: string; named?: boolean }) {
+  const d = durability(state, itemId);
+  if (!d) return null;
+  return (
+    <div className={`art-dur ${d.fraction < 0.2 ? 'low' : ''}`} title="Durabilidade: coletas até quebrar">
+      <span className="small muted">{named ? `${ITEMS[itemId].name}: ` : 'Durabilidade: '}{num(d.left)}/{num(d.max)}{d.spares > 0 ? ` · ${d.spares} de reserva` : ''}</span>
+      <div className="bar"><div className="fill" style={{ width: pct(d.fraction) }} /></div>
     </div>
   );
 }
@@ -249,9 +274,9 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
           const info = skillInfo(state, id);
           return (
             <button key={id} className={`art-card ${id === p.skill ? 'active' : ''}`} onClick={() => p.setPage({ name: 'habilidades', skill: id })}>
-              <span className="ico">{SKILLS[id].icon}</span>
+              <span className="ico">{gatherClosed(state, id) ? '🔒' : SKILLS[id].icon}</span>
               <span className="name">{SKILLS[id].name}</span>
-              <span className="lvl">Nv {info.level}</span>
+              <span className="lvl">{gatherClosed(state, id) ? 'Fechada' : `Nv ${info.level}`}</span>
               <div className="bar"><div className="fill" style={{ width: pct(info.fraction) }} /></div>
             </button>
           );
@@ -263,12 +288,26 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
 
       <SkillHeader state={state} id={p.skill}>
         <Tabs tabs={{
-          Bônus: <p>Velocidade de coleta: <b>−{speed}%</b> no tempo da ação básica (0,5% por nível). Sem ferramenta, a coleta leva o dobro do tempo.</p>,
-          Equipamento: <p>{(() => { const id = state.gear[`ferramenta_${p.skill}`]; return id ? <>Equipada: <b>{ITEMS[id].name}</b>. Coleta recursos até T{ITEMS[id].tier}; cada tier acima do recurso deixa a coleta 6% mais rápida.</> : <>Sem ferramenta equipada. <a href="#" onClick={(e) => { e.preventDefault(); p.setPage({ name: 'equipamento' }); }}>Equipar</a></>; })()}</p>,
+          Bônus: <p>Velocidade de coleta: <b>−{speed}%</b> no tempo da ação básica (0,5% por nível). {HAND_SKILLS.includes(p.skill) ? 'Sem ferramenta, o herói usa um pedaço de pau e leva o dobro do tempo.' : 'Sem ferramenta, esta coleta fica fechada.'}</p>,
+          Equipamento: <p>{(() => { const id = state.gear[`ferramenta_${p.skill}`]; return id ? <>Equipada: <b>{ITEMS[id].name}</b>. Coleta recursos até T{Math.min(5, ITEMS[id].tier + 1)}; cada tier acima do recurso deixa a coleta 6% mais rápida.<Durability state={state} itemId={id} /></> : <>Sem ferramenta equipada. <a href="#" onClick={(e) => { e.preventDefault(); p.setPage({ name: 'equipamento' }); }}>Equipar</a></>; })()}</p>,
           Atributos: <p>Nível {lvl}. XP total: {num(state.xp[p.skill])}.</p>,
         }} />
       </SkillHeader>
 
+      {gatherClosed(state, p.skill) && (
+        <section className="art-panel art-closed">
+          <b>🔒 {SKILLS[p.skill].name} abre quando você equipar a {ITEMS[`ferramenta_${p.skill}_t1`].name}.</b>
+          <p className="small">{p.skill === 'pesca'
+            ? 'A vara leva 2 cabos (Serraria) e 2 linhas (Forja). A linha vem do Linho, que a Agricultura libera no nível 5.'
+            : 'A enxada leva 2 blocos de pedra (Forja) e 1 cabo (Serraria).'}</p>
+          <button className="art-btn" onClick={() => {
+            const g = questGo(state, { kind: 'equipar', slot: `ferramenta_${p.skill}`, minTier: 1 });
+            p.setPage(g.page);
+            if (g.cmd) p.dispatch(g.cmd);
+            p.setGuide(g);
+          }}>Ir para o próximo passo</button>
+        </section>
+      )}
       <section className="art-list">
         {listed.map((r) => (
           <div key={r.def.id} className={`art-row ${r.locked ? 'locked' : ''} ${r.active ? 'active' : ''}`}>
@@ -276,13 +315,13 @@ function GatherPage(p: SkinProps & { skill: GatherSkillId }) {
               <div className="art-row-name">{r.def.name} <span className="tier">T{r.def.tier}</span></div>
               <div className="art-row-meta">
                 <span>Nível {r.def.levelReq}</span><span>{r.def.xp} XP</span><span>{secs(r.durationMs)}</span>
-                <span className={r.byHand && r.def.tier === 1 ? 'warn-text' : ''}>{r.byHand && r.def.tier === 1 ? 'À mão (2× mais lento)' : ITEMS[`ferramenta_${r.def.skill}_t${r.def.tier}`].name}</span><span>{num(perHour(r.durationMs))}/h</span>
+                <span className={r.byHand ? 'warn-text' : ''}>{r.byHand ? 'Com um pedaço de pau (2× mais lento)' : r.tool.name}</span><span>{num(perHour(r.durationMs))}/h</span>
               </div>
             </div>
             {r.locked
               ? <span className="art-lock">🔒 Nv {r.def.levelReq}</span>
               : r.needsTool
-                ? <span className="art-lock">🔒 {ITEMS[`ferramenta_${r.def.skill}_t${r.def.tier}`].name}</span>
+                ? <span className="art-lock">🔒 {r.tool.name}</span>
                 : r.active
                   ? <span className="art-running">Coletando</span>
                   : <button className="art-btn" onClick={() => p.dispatch({ type: 'gather', actionId: r.def.id })}>Iniciar</button>}
@@ -333,7 +372,7 @@ function CraftPage(p: SkinProps & { skill: CraftSkillId }) {
     <>
       <SkillHeader state={state} id={p.skill}>
         <Tabs tabs={{
-          Bônus: <p>{{ serraria: 'Transforma madeira em tábuas. As tábuas vão para a Forja (ferramentas) e para as construções da Fazenda.', forja: 'Ferramentas, armaduras e armas feitas com o que você coleta. Ferramenta T1 é de madeira; da T2 em diante usa o minério do tier anterior. Armadura T1 e armas vêm em versões de cada classe: cada peça da classe dá +2,5% de dano a ela, e a arma +10%.', culinaria: 'Comidas dão buff de 30 min na caçada. Coloque no slot de comida.', alquimia: 'Poções curam sozinhas quando o HP cai abaixo da % escolhida.' }[p.skill]}</p>,
+          Bônus: <p>{{ serraria: 'Transforma madeira em cabos e tábuas. Os cabos viram ferramentas na Forja; as tábuas, armas e construções da Fazenda.', forja: 'Ferramentas, armaduras e armas feitas com o que você coleta. Cada ferramenta leva o minério refinado e o cabo do tier dela, e as de tier maior duram mais. Armadura T1 e armas vêm em versões de cada classe: cada peça da classe dá +2,5% de dano a ela, e a arma +10%.', culinaria: 'Comidas dão buff de 30 min na caçada. Coloque no slot de comida.', alquimia: 'Poções curam sozinhas quando o HP cai abaixo da % escolhida.' }[p.skill]}</p>,
           Equipamento: <p>{{ serraria: 'Bancada e serrote básicos.', forja: 'Bigorna básica.', culinaria: 'Fogareiro básico.', alquimia: 'Caldeirão básico.' }[p.skill]}</p>,
           Atributos: <p>Nível {skillInfo(state, p.skill).level}. XP total: {num(state.xp[p.skill])}.</p>,
         }} />
@@ -500,6 +539,7 @@ function GearSlotBox(p: SkinProps & { slot: string; meta: { name: string; icon: 
       <div className="art-gear-info">
         <div className="small muted">{p.meta.name}</div>
         <div className="art-gear-name">{it ? it.name : p.slot === 'arma' ? 'Básica da especialização' : 'Vazio'}</div>
+        {it?.uses && <Durability state={p.snap.state} itemId={it.id} />}
         {it ? <div className="small muted">{gearStatText(it.id)}</div> : p.slot === 'arma' && <div className="small muted">Sem bônus. Forje a arma da sua classe.</div>}
       </div>
       {it && <button className="art-btn ghost small" onClick={() => p.dispatch({ type: 'unequip', slot: p.slot })}>Tirar</button>}
@@ -533,7 +573,7 @@ function GearPage(p: SkinProps) {
           <div className="art-tools">
             {g.tools.map((s) => <GearSlotBox key={s.slot} {...p} slot={s.slot} meta={s.meta} itemId={s.item?.id ?? null} />)}
           </div>
-          <p className="small muted">Um recurso de tier N precisa de ferramenta de tier N ou melhor. Cada tier acima acelera a coleta em 6%.</p>
+          <p className="small muted">Cada ferramenta abre o recurso do tier seguinte (a de pedra já tira cobre). Ela gasta 1 de durabilidade por coleta e, ao quebrar, o herói pega a reserva da mochila.</p>
         </section>
       </div>
 
@@ -548,7 +588,7 @@ function GearPage(p: SkinProps) {
               {!canEquip && <div className="small warn-text">Requer nível {item.levelReq}{item.toolFor ? ` em ${SKILLS[item.toolFor].name}` : ' em uma especialização'}</div>}
               <div className="row">
                 <button className="art-btn" disabled={!canEquip} onClick={() => p.dispatch({ type: 'equip', itemId: item.id })}>Equipar</button>
-                <button className="art-btn ghost" onClick={() => p.dispatch({ type: 'sell', itemId: item.id, qty: 1 })}>Vender (<Coin /> {item.price})</button>
+                <button className="art-btn ghost" onClick={() => p.dispatch({ type: 'sell', itemId: item.id, qty: 1 })}>Vender (<Coin /> {sellValue(state, item.id, 1)})</button>
               </div>
             </div>
           ))}
@@ -630,15 +670,14 @@ function MarketPage(p: SkinProps) {
 }
 
 type QuestRow = NonNullable<ReturnType<typeof questsView>['main']>;
-type NoteProps = { setNote: (n: string | null) => void };
 
-function QuestCard(p: SkinProps & NoteProps & { r: QuestRow; label?: string }) {
+function QuestCard(p: SkinProps & { r: QuestRow; label?: string }) {
   const { r } = p;
   const goTo = () => {
-    const g = questGo(p.snap.state, r.q.goal);
+    const g = questGo(p.snap.state, r.q.goal, r.target - r.progress);
     p.setPage(g.page);
     if (g.cmd) p.dispatch(g.cmd);
-    p.setNote(g.note ?? null);
+    p.setGuide(g);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   return (
@@ -662,7 +701,7 @@ function QuestCard(p: SkinProps & NoteProps & { r: QuestRow; label?: string }) {
   );
 }
 
-function QuestsPage(p: SkinProps & NoteProps) {
+function QuestsPage(p: SkinProps) {
   const v = questsView(p.snap.state);
   return (
     <>
@@ -687,6 +726,10 @@ function ConfigPage(p: SkinProps) {
       <h2>Configurações</h2>
       {!MOBILE && <label className="check"><input type="checkbox" checked={p.prefs.alwaysDocs} onChange={(e) => p.setPrefs({ ...p.prefs, alwaysDocs: e.target.checked })} /> Sempre abrir no modo docs</label>}
       <label className="check"><input type="checkbox" checked={p.prefs.villageScene} onChange={(e) => p.setPrefs({ ...p.prefs, villageScene: e.target.checked })} /> Cena animada da vila no topo (teste de estilo)</label>
+      <h3>Música</h3>
+      <MusicControls prefs={p.prefs} setPrefs={p.setPrefs} />
+      <h3>Efeitos sonoros</h3>
+      <SfxControls prefs={p.prefs} setPrefs={p.setPrefs} />
       {!MOBILE && <label className="check"><input type="checkbox" checked={p.prefs.hideOnLeave} onChange={(e) => p.setPrefs({ ...p.prefs, hideOnLeave: e.target.checked })} /> Trocar para docs ao sair do app ou da aba</label>}
       {MOBILE ? <p className="muted">No celular o jogo abre sempre no modo jogo.</p> : <p className="muted">Trocar de modo: botão 📄 no topo ou Esc duas vezes.</p>}
       <p className="muted small">Versão do protótipo: {__BUILD__}</p>
@@ -720,7 +763,7 @@ function LevelToast(p: SkinProps) {
 const welcomeKey = (state: SkinProps['snap']['state']) => `codex.welcome.${state.hero?.id ?? state.createdAt}`;
 
 /** Boas-vindas num jogo novo: oferece seguir as missões. Aparece na primeira vez que cada personagem abre o jogo. */
-function WelcomeModal(p: SkinProps & NoteProps) {
+function WelcomeModal(p: SkinProps) {
   const { state } = p.snap;
   const WELCOME_KEY = welcomeKey(state);
   const [open, setOpen] = useState(() => {
@@ -734,7 +777,7 @@ function WelcomeModal(p: SkinProps & NoteProps) {
       const g = questGo(state, first.q.goal);
       p.setPage(g.page);
       if (g.cmd) p.dispatch(g.cmd);
-      p.setNote(g.note ?? null);
+      p.setGuide(g);
     }
     close();
   };
@@ -770,11 +813,12 @@ function AwayModal({ report, onClose }: { report: Report; onClose: () => void })
           {report.silver > 0 && <li><Coin /> +{num(report.silver)} de prata</li>}
           {items.map(([id, q]) => <li key={id}>+{num(q)} {ITEMS[id].name}</li>)}
           {Object.entries(report.used).map(([id, q]) => <li key={`u${id}`} className="muted">−{num(q)} {ITEMS[id].name}</li>)}
+          {Object.entries(report.broken ?? {}).map(([id, q]) => <li key={`b${id}`} className="warn-text">🔧 {ITEMS[id].name} quebrou{q > 1 ? ` (${num(q)}×)` : ''}</li>)}
           {report.stopped === 'hp' && <li className="warn-text">O HP chegou a 0 e a caçada parou.</li>}
           {report.stopped === 'ingredientes' && <li className="warn-text">Acabaram os ingredientes e a produção parou.</li>}
           {report.stopped === 'stamina' && <li className="warn-text">A Stamina acabou e o treino parou.</li>}
           {report.stopped === 'concluido' && <li>A produção terminou a quantidade pedida.</li>}
-          {report.stopped === 'ferramenta' && <li className="warn-text">Faltou a ferramenta do tier certo e a coleta parou.</li>}
+          {report.stopped === 'ferramenta' && <li className="warn-text">Faltou a ferramenta certa e a coleta parou.</li>}
           {report.bagFull && <li className="warn-text">A mochila encheu e o herói parou.</li>}
         </ul>
         <button className="art-btn" onClick={onClose}>Recolher</button>

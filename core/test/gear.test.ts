@@ -17,12 +17,15 @@ describe('equipamentos', () => {
     expect(s.inventory.wood_t1).toBe(10);
   });
 
-  it('cadeia: madeira → tábua → machado de madeira', () => {
+  it('cadeia: madeira → cabo, pedra → bloco, os dois → machado de pedra', () => {
     const s = newGame(T0, 1);
-    s.inventory.wood_t1 = 6;
-    applyCommand(s, { type: 'craft', recipeId: 'refinar_plank_t1' });
+    s.inventory = { wood_t1: 2, ore_t1: 4 };
+    applyCommand(s, { type: 'craft', recipeId: 'fazer_cabo_t1' });
+    advance(s, T0 + 30_000);
+    expect(s.inventory.cabo_t1).toBe(1);
+    applyCommand(s, { type: 'craft', recipeId: 'refinar_bar_t1' });
     advance(s, T0 + 60_000);
-    expect(s.inventory.plank_t1).toBe(3);
+    expect(s.inventory.bar_t1).toBe(2);
     applyCommand(s, { type: 'craft', recipeId: 'forjar_ferramenta_corte_t1' });
     advance(s, T0 + 120_000);
     applyCommand(s, { type: 'equip', itemId: 'ferramenta_corte_t1' });
@@ -44,12 +47,13 @@ describe('equipamentos', () => {
     expect(s.inventory.peitoral_guerreiro_t1).toBe(1);
   });
 
-  it('ferramentas: madeira no T1, minério do tier anterior + madeira depois', () => {
-    expect(RECIPE_BY_ID.forjar_ferramenta_mineracao_t1.inputs).toEqual({ plank_t1: 3 });
-    expect(RECIPE_BY_ID.forjar_ferramenta_mineracao_t2.inputs).toEqual({ bar_t1: 2, plank_t1: 1 });
+  it('ferramentas: minério refinado e cabo do próprio tier; a vara leva linha', () => {
+    expect(RECIPE_BY_ID.forjar_ferramenta_mineracao_t1.inputs).toEqual({ bar_t1: 2, cabo_t1: 1 });
+    expect(RECIPE_BY_ID.forjar_ferramenta_mineracao_t2.inputs).toEqual({ bar_t2: 2, cabo_t2: 1 });
+    expect(RECIPE_BY_ID.forjar_ferramenta_pesca_t1.inputs).toEqual({ cabo_t1: 2, linha: 2 });
     expect(RECIPE_BY_ID.refinar_bar_t2.inputs).toEqual({ ore_t2: 2 });
-    expect(ITEMS.ferramenta_mineracao_t2.name).toBe('Picareta de Pedra');
-    expect(ITEMS.ferramenta_corte_t5.name).toBe('Machado de Ouro');
+    expect(ITEMS.ferramenta_mineracao_t2.name).toBe('Picareta de Cobre');
+    expect(ITEMS.ferramenta_corte_t5.name).toBe('Machado de Mithril');
   });
 
   it('mercado de jogadores simulado: mesmo lote por hora, compra uma vez', () => {
@@ -83,11 +87,11 @@ describe('equipamentos', () => {
     expect(() => applyCommand(s, { type: 'equip', itemId: 'ferramenta_pesca_t2' })).toThrow(/Pesca/);
   });
 
-  it('recurso de tier N exige ferramenta de tier N; tier acima acelera', () => {
+  it('recurso de tier N exige ferramenta do tier anterior; tier acima acelera', () => {
     const s = newGame(T0, 1);
-    s.gear.ferramenta_mineracao = 'ferramenta_mineracao_t1';
     s.xp.mineracao = totalXpForLevel(15);
     expect(() => applyCommand(s, { type: 'gather', actionId: 'mineracao_ore_t2' })).toThrow(/Picareta de Pedra/);
+    s.gear.ferramenta_mineracao = 'ferramenta_mineracao_t1';
     const before = gatherWithToolMs(s, ACTION_BY_ID.mineracao_ore_t1);
     s.inventory.ferramenta_mineracao_t2 = 1;
     applyCommand(s, { type: 'equip', itemId: 'ferramenta_mineracao_t2' });
