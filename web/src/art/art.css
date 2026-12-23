@@ -487,5 +487,8 @@
 .art-dur .fill { background: #8fae5a; }
 .art-dur.low .fill { background: #d0603a; }
 .art-closed { margin-bottom: 14px; }
-.music-pop .music.sfx { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
-.music.sfx .music-vol { margin-top: 6px; }
+.music-pop .music.sfx { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.mute-all { width: 100%; min-height: 40px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-weight: 600; }
+.sfx-btn { position: relative; }
+.sfx-btn.off { filter: grayscale(1); opacity: .65; }
+.sfx-btn.off::after { content: ''; position: absolute; left: 15%; right: 15%; top: 50%; height: 2px; background: #ff6b5e; transform: rotate(-45deg); }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MOBILE, type Prefs } from '../disguise.ts';
+import { soundOn, toggleMute } from './mute.ts';
 import { stepTrack, TRACKS, trackById } from './tracks.ts';
 
 interface MusicProps { prefs: Prefs; setPrefs: (p: Prefs) => void }
@@ -34,12 +35,20 @@ export function MusicControls({ prefs, setPrefs }: MusicProps) {
   );
 }
 
+/** Liga e desliga só os efeitos. Desligado, o martelo aparece riscado. */
+function SfxButton({ prefs, setPrefs, className = '' }: MusicProps & { className?: string }) {
+  const label = prefs.sfx ? 'Desligar efeitos sonoros' : 'Ligar efeitos sonoros';
+  return <button type="button" className={`${className} sfx-btn${prefs.sfx ? '' : ' off'}`} aria-pressed={prefs.sfx} aria-label="Efeitos sonoros" title={label} onClick={() => setPrefs({ ...prefs, sfx: !prefs.sfx })}>🔨</button>;
+}
+
 /** Efeitos das atividades: volume separado da música. */
 export function SfxControls({ prefs, setPrefs }: MusicProps) {
   return (
     <div className="music sfx">
-      <label className="check"><input type="checkbox" checked={prefs.sfx} onChange={(e) => setPrefs({ ...prefs, sfx: e.target.checked })} /> Efeitos das atividades</label>
-      <label className="music-vol">🔨 <input type="range" min={0} max={100} step={5} value={prefs.sfxVolume} disabled={!prefs.sfx} onChange={(e) => setPrefs({ ...prefs, sfxVolume: Number(e.target.value) })} aria-label="Volume dos efeitos" /></label>
+      <div className="music-now">
+        <SfxButton prefs={prefs} setPrefs={setPrefs} />
+        <label className="music-vol">Efeitos <input type="range" min={0} max={100} step={5} value={prefs.sfxVolume} disabled={!prefs.sfx} onChange={(e) => setPrefs({ ...prefs, sfxVolume: Number(e.target.value) })} aria-label="Volume dos efeitos" /></label>
+      </div>
       {!prefs.villageScene && <p className="muted small">Os efeitos acompanham a cena animada: ligue a cena para ouvir.</p>}
     </div>
   );
@@ -57,10 +66,11 @@ export function MusicButtons({ prefs, setPrefs }: MusicProps) {
   }, [open]);
   return (
     <div className="music-top" ref={box}>
-      <button className="art-disguise hide-sm" role="switch" aria-checked={prefs.music} aria-label="Música" onClick={() => setPrefs({ ...prefs, music: !prefs.music })} title={prefs.music ? 'Desligar música' : 'Ligar música'}>{prefs.music ? '🔊' : '🔇'}</button>
+      <button className="art-disguise hide-sm" role="switch" aria-checked={soundOn(prefs)} aria-label="Som do jogo" onClick={() => setPrefs(toggleMute(prefs))} title={soundOn(prefs) ? 'Mudo: música e efeitos' : 'Ligar o som'}>{soundOn(prefs) ? '🔊' : '🔇'}</button>
+      <SfxButton prefs={prefs} setPrefs={setPrefs} className="art-disguise hide-sm" />
       <button className="art-disguise hide-sm" onClick={() => setPrefs({ ...prefs, music: true, musicTrack: stepTrack(prefs.musicTrack, 1) })} title="Pular música" aria-label="Pular música">⏭</button>
       <button className="art-disguise" onClick={() => setOpen((o) => !o)} title="Músicas e efeitos" aria-label="Músicas e efeitos" aria-expanded={open}>🎵</button>
-      {open && <div className="music-pop"><MusicControls prefs={prefs} setPrefs={setPrefs} /><SfxControls prefs={prefs} setPrefs={setPrefs} /></div>}
+      {open && <div className="music-pop"><button type="button" className="mute-all" onClick={() => setPrefs(toggleMute(prefs))}>{soundOn(prefs) ? '🔇 Silenciar tudo' : '🔊 Ligar o som'}</button><SfxControls prefs={prefs} setPrefs={setPrefs} /><MusicControls prefs={prefs} setPrefs={setPrefs} /></div>}
     </div>
   );
 }

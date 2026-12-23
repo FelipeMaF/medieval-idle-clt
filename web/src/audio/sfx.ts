@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { clipsOf, clipUrl, upcoming, type Effect } from './effects.ts';
 
 /**
@@ -40,7 +40,9 @@ export interface SfxOptions { on: boolean; volume: number; effect: Effect | null
 
 /** Toca o efeito enquanto a cena dentro de `root` estiver animada e visível. */
 export function useSfx(root: RefObject<Element | null>, { on, volume, effect }: SfxOptions) {
+  const level = useRef(volume);
   useEffect(() => {
+    level.current = volume;
     if (ctx) master!.gain.setTargetAtTime(MAX_GAIN * (volume / 100) ** 2, ctx.currentTime, 0.05);
   }, [volume]);
 
@@ -58,7 +60,7 @@ export function useSfx(root: RefObject<Element | null>, { on, volume, effect }: 
         if (typeof AudioContext === 'undefined' || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
         ctx = new AudioContext({ latencyHint: 'interactive' });
         master = ctx.createGain();
-        master.gain.value = MAX_GAIN * (volume / 100) ** 2;
+        master.gain.value = MAX_GAIN * (level.current / 100) ** 2;
         master.connect(ctx.destination);
       }
       if (ctx.state !== 'running') { void ctx.resume().catch(() => {}); return; }
@@ -123,7 +125,5 @@ export function useSfx(root: RefObject<Element | null>, { on, volume, effect }: 
       for (const s of pending) s.stop(end);
       loop?.stop(end);
     };
-    // volume tem efeito próprio, acima: não reinicia os sons.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, effect, root]);
 }

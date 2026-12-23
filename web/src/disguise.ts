@@ -43,6 +43,8 @@ export interface Prefs {
   sfx: boolean;
   /** Volume dos efeitos, de 0 a 100. */
   sfxVolume: number;
+  /** O que estava ligado quando a pessoa usou o mudo geral. */
+  muteBack?: { music: boolean; sfx: boolean };
 }
 
 /** Celular ou tablet (toque, sem mouse): lá não há modo docs (decisão do Felipe, 13/12). */
